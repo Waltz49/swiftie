@@ -944,6 +944,20 @@ def clear_lora_probe_history() -> int:
     return count
 
 
+def stage_user_lora_entry(entry) -> None:
+    """Persist user LoRA metadata without model support or Create-menu enablement."""
+    from imagegen_plugins.lora_user_entries import USER_ENTRIES_KEY, _entry_to_dict
+
+    def mutate(imagegen: dict) -> None:
+        lc = _imagegen_lora_catalog(imagegen)
+        raw = dict(lc.get(USER_ENTRIES_KEY) or {})
+        raw[entry.lora_id] = _entry_to_dict(entry)
+        lc[USER_ENTRIES_KEY] = raw
+        imagegen["lora_catalog"] = lc
+
+    _mutate_imagegen_settings(mutate)
+
+
 def register_user_lora(
     entry,
     *,
@@ -1580,8 +1594,12 @@ def restore_app_lora_recommendations(
     return enabled_total, install_total
 
 
+def _lora_metadata_text_nonempty(value: Optional[str]) -> bool:
+    return bool(str(value or "").strip())
+
+
 def enrich_lora_origin_metadata(lora_id: str):
-    """Best-effort online lookup; updates user LoRA metadata when a match is found."""
+    """Best-effort online lookup; only fills empty user LoRA metadata fields."""
     from imagegen_plugins.lora_catalog import get_lora_entry
     from imagegen_plugins.lora_origin_lookup import (
         entry_needs_origin_lookup,
@@ -1596,20 +1614,44 @@ def enrich_lora_origin_metadata(lora_id: str):
     if match is None:
         return None
     meta = origin_match_to_metadata(match)
-    comment = (entry.comment or "").strip()
-    link = (match.page_url or match.download_url or "").strip()
-    if link and link not in comment:
-        line = f"Source: {link}"
-        comment = f"{comment}\n{line}".strip() if comment else line
+
+    trigger = (entry.trigger_word or "").strip() or None
+    if not trigger and match.trigger_word:
+        trigger = (match.trigger_word or "").strip() or None
+
+    repo_id = (entry.repo_id or "").strip()
+    if not _lora_metadata_text_nonempty(repo_id):
+        repo_id = (meta.get("repo_id") or "").strip()
+
+    filename = (entry.filename or "").strip()
+    if not _lora_metadata_text_nonempty(filename):
+        filename = (meta.get("filename") or "").strip()
+
+    source_path = (entry.source_path or "").strip()
+    if not _lora_metadata_text_nonempty(source_path):
+        source_path = (meta.get("source_path") or "").strip()
+
+    comment = (entry.comment or "").strip() or None
+    if not comment:
+        link = (match.page_url or match.download_url or "").strip()
+        if link:
+            comment = f"Source: {link}"
+
+    safetensors_origin = (entry.safetensors_origin or "").strip()
+    web_page_url = (entry.web_page_url or "").strip()
+
     update_lora_entry_metadata(
         lora_id,
         display_name=entry.display_name,
-        trigger_word=match.trigger_word or entry.trigger_word,
+        trigger_word=trigger,
         scale=float(entry.scale),
-        comment=comment or None,
-        reference_prompt=entry.reference_prompt,
-        repo_id=meta.get("repo_id", entry.repo_id or ""),
-        filename=meta.get("filename", entry.filename or ""),
-        source_path=meta.get("source_path", entry.source_path or ""),
+        best_guess=float(entry.best_guess),
+        comment=comment,
+        reference_prompt=_UNSET,
+        repo_id=repo_id or None,
+        filename=filename or None,
+        source_path=source_path or None,
+        safetensors_origin=safetensors_origin or None,
+        web_page_url=web_page_url or None,
     )
     return match

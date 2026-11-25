@@ -14,7 +14,10 @@ enum CheckLorasController {
         )
     }
 
-    static func present(from appState: AppState) {
+    static func present(
+        from appState: AppState,
+        launchSelection: CheckLorasLaunchSelection? = nil
+    ) {
         if appState.workers.modelTasks.isBusy {
             StyledMessageDialog.showWarning(
                 title: "Test LoRAs",
@@ -22,6 +25,7 @@ enum CheckLorasController {
             )
             return
         }
+        appState.checkLorasFlow.pendingLaunchSelection = launchSelection
         Task { await begin(from: appState) }
     }
 
@@ -70,7 +74,20 @@ enum CheckLorasController {
                 )
                 return
             }
-            appState.checkLorasFlow.optionsPrescan = prescan
+            var prescanForDialog = prescan
+            if let launch = appState.checkLorasFlow.takeLaunchSelection() {
+                let merged = prescan.savedOptions.applyingLaunchSelection(
+                    launch,
+                    choices: prescan.choices,
+                    installedModelKeys: prescan.installedModels.map(\.modelKey)
+                )
+                prescanForDialog = CheckLorasPrescanResult(
+                    choices: prescan.choices,
+                    installedModels: prescan.installedModels,
+                    savedOptions: merged
+                )
+            }
+            appState.checkLorasFlow.optionsPrescan = prescanForDialog
             appState.presentCheckLorasOptionsDialog()
         } catch {
             prescanPanel.close()

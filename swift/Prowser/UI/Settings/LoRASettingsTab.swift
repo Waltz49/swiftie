@@ -144,6 +144,11 @@ struct LoRASettingsTab: View {
                 CheckLorasController.present(from: appState)
             }
             Button {
+                if let path = LoRAFindChoicesDiscovery.soleTopLevelDownloadsSafetensorsPath() {
+                    viewModel.pendingImportPath = path
+                } else {
+                    viewModel.pendingImportPath = nil
+                }
                 showAddSheet = true
             } label: {
                 Image(systemName: "plus")

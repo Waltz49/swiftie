@@ -192,6 +192,24 @@ def _entry_path_candidates(entry: FluxLoraEntry) -> list[Path]:
     return paths
 
 
+def weights_live_outside_user_cache(entry: FluxLoraEntry) -> bool:
+    """True when on-disk weights exist and are not under the user LoRA cache (probe-before-copy)."""
+    root = USER_LORA_CACHE_ROOT.expanduser().resolve()
+    for candidate in _entry_path_candidates(entry):
+        try:
+            path = candidate.expanduser().resolve()
+        except OSError:
+            path = candidate.expanduser()
+        if not path.is_file():
+            continue
+        try:
+            path.relative_to(root)
+            return False
+        except ValueError:
+            return True
+    return False
+
+
 def lora_weights_content_digest(
     path: Path,
     *,
@@ -346,6 +364,7 @@ def build_user_lora_entry(
     safetensors_origin: Optional[str] = None,
     web_page_url: Optional[str] = None,
     settings: Optional[Dict[str, Any]] = None,
+    copy_to_cache: bool = True,
 ) -> FluxLoraEntry:
     host_id = host_id_for_lora_model(model_key)
     if not host_id:
@@ -354,7 +373,11 @@ def build_user_lora_entry(
     base_id = slugify_lora_id(display_name or source_path.stem)
     lora_id = unique_lora_id(base_id, existing)
     resolved_source = source_path.resolve()
-    dest = copy_lora_to_user_cache(source_path, lora_id)
+    if copy_to_cache:
+        dest = copy_lora_to_user_cache(source_path, lora_id)
+        local_path = str(dest)
+    else:
+        local_path = str(resolved_source)
     guess = float(best_guess)
     return FluxLoraEntry(
         host_id=host_id,
@@ -362,7 +385,7 @@ def build_user_lora_entry(
         display_name=(display_name or display_name_from_path(source_path)).strip(),
         repo_id=(repo_id or "").strip(),
         filename=(filename or "").strip(),
-        local_path=str(dest),
+        local_path=local_path,
         scale=float(scale),
         best_guess=guess,
         base_hf_model_id=model_key,

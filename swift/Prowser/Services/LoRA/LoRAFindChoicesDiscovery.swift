@@ -10,6 +10,13 @@ enum LoRAFindChoicesDiscovery {
         var fromDownloads: Bool
     }
 
+    /// Top-level ``~/Downloads`` with exactly one valid ``.safetensors`` file (Add LoRA priming).
+    static func soleTopLevelDownloadsSafetensorsPath() -> String? {
+        let files = downloadsSafetensors()
+        guard files.count == 1 else { return nil }
+        return files[0].path
+    }
+
     /// Top-level ``~/Downloads/*.safetensors`` not already in the catalog (settings “Needs setup”).
     static func downloadsOrphanChoices(registeredPaths: Set<String>) -> [Choice] {
         var choices: [Choice] = []

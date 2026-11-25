@@ -227,6 +227,7 @@ class _LoraProbeState:
     models_completed: Set[str] = field(default_factory=set)
     download_finalize_done: bool = False
     finalize_applied: bool = False
+    staged_failed: bool = False
 
 
 @dataclass
@@ -800,7 +801,18 @@ def dedupe_downloads_loras(
     )
     seen_download_md5: Set[str] = set()
     deleted = 0
+    installed_resolved: Set[Path] = set()
+    for p in installed_paths:
+        try:
+            installed_resolved.add(p.expanduser().resolve())
+        except OSError:
+            installed_resolved.add(p.expanduser())
     for path in paths:
+        try:
+            if path.expanduser().resolve() in installed_resolved:
+                continue
+        except OSError:
+            pass
         digest = _content_digest_for_path(path, digest_cache, hash_sizes=hash_sizes)
         if digest is None:
             continue
@@ -2685,6 +2697,11 @@ def _persist_lora_probe_progress(
     if lora_id and lora_id != _PENDING_DOWNLOAD_LORA_ID:
         entry = get_lora_entry(lora_id, settings) or state.entry
         if entry is not None:
+            from imagegen_plugins.lora_user_entries import weights_live_outside_user_cache
+
+            if weights_live_outside_user_cache(entry) and not state.supported:
+                return
+        if entry is not None:
             same_host = list(same_host_supported_models(entry, state.supported))
             cross = _merged_cross_family_after_probe(
                 entry=entry,
@@ -2904,6 +2921,11 @@ def _record_probe_result(
         if lora_id in enabled:
             enabled.remove(lora_id)
         if not plan_item.from_downloads:
+            from imagegen_plugins.lora_user_entries import weights_live_outside_user_cache
+
+            if weights_live_outside_user_cache(state.entry):
+                return
+        if not plan_item.from_downloads:
             result.changes.append(
                 LoraCheckChange(
                     kind="failed",
@@ -2923,6 +2945,66 @@ def _record_probe_result(
                         model_label=model_label,
                     )
                 )
+
+
+def _finalize_staged_weights_location(
+    state: _LoraProbeState,
+    *,
+    supported: List[str],
+    settings: Optional[Dict[str, Any]],
+    result: LoraCheckResult,
+    model_support: Dict[str, List[str]],
+    previous_support: Dict[str, Any],
+    registration_mode: str,
+    cancelled: bool,
+) -> str:
+    """Copy weights to cache only after a pass.
+
+    On failure the Add LoRA metadata row is kept (weights stay at the source) and no
+    support / probe history is written for it.
+    """
+    from imagegen_plugins.image_gen_persistence import update_user_lora_local_path
+    from imagegen_plugins.lora_user_entries import (
+        copy_lora_to_user_cache,
+        weights_live_outside_user_cache,
+    )
+
+    plan_item = state.plan_item
+    if plan_item.from_downloads or cancelled:
+        return state.lora_id
+    lora_id = str(state.lora_id or "").strip()
+    if not lora_id or lora_id == _PENDING_DOWNLOAD_LORA_ID:
+        return lora_id
+    entry = state.entry
+    if entry is None or not weights_live_outside_user_cache(entry):
+        return lora_id
+    if not _lora_probe_complete(
+        state,
+        cancelled=cancelled,
+        previous_support=previous_support,
+        registration_mode=registration_mode,
+    ):
+        return lora_id
+    if supported:
+        src = Path(state.lora_path or entry.local_path or entry.source_path or "")
+        if src.is_file():
+            dest = copy_lora_to_user_cache(src, lora_id)
+            update_user_lora_local_path(lora_id, str(dest))
+            from imagegen_plugins.lora_catalog import get_lora_entry
+
+            refreshed = get_lora_entry(lora_id, settings)
+            if refreshed is not None:
+                state.entry = refreshed
+        return lora_id
+    model_support.pop(lora_id, None)
+    result.cross_family_models.pop(lora_id, None)
+    for key in (lora_id, state.history_key):
+        key_s = str(key or "").strip()
+        if key_s:
+            result.probe_history.pop(key_s, None)
+    state.staged_failed = True
+    state.lora_id = ""
+    return ""
 
 
 def _finalize_lora_probe_state(
@@ -3043,10 +3125,23 @@ def _finalize_lora_probe_state(
             registered_lora_id = ""
             state.download_finalize_done = True
 
+    if not plan_item.from_downloads:
+        registered_lora_id = _finalize_staged_weights_location(
+            state,
+            supported=supported,
+            settings=settings,
+            result=result,
+            model_support=model_support,
+            previous_support=previous_support,
+            registration_mode=registration_mode,
+            cancelled=cancelled,
+        )
+
     if (
         registered_lora_id
         and registered_lora_id != _PENDING_DOWNLOAD_LORA_ID
         and state.models_completed
+        and not state.staged_failed
     ):
         entry_for_cross = get_lora_entry(registered_lora_id, settings) or state.entry
         if entry_for_cross is None:
@@ -3068,7 +3163,7 @@ def _finalize_lora_probe_state(
             elif not plan_item.from_downloads:
                 stats.removed_loras += 1
 
-    if state.fingerprint and state.models_completed:
+    if state.fingerprint and state.models_completed and not state.staged_failed:
         hist_key = registered_lora_id
         if not hist_key or hist_key == _PENDING_DOWNLOAD_LORA_ID:
             hist_key = state.history_key
@@ -3212,6 +3307,7 @@ def run_lora_compatibility_check(
         progress_callback(0, 1, "scan", "", "", LoraCheckStats())
         _candidates, plan, stats = plan_disk_lora_probes(
             settings,
+            dedupe=False,
             dedupe_changes=result.changes,
             options=opts,
         )
@@ -3581,7 +3677,9 @@ def run_lora_compatibility_check(
     probed_lora_ids = frozenset(
         str(s.lora_id)
         for s in active_states
-        if str(s.lora_id or "").strip() and s.lora_id != _PENDING_DOWNLOAD_LORA_ID
+        if str(s.lora_id or "").strip()
+        and s.lora_id != _PENDING_DOWNLOAD_LORA_ID
+        and not s.staged_failed
     )
     result.probed_lora_ids = tuple(sorted(probed_lora_ids))
     active_lora_ids = set(probed_lora_ids)

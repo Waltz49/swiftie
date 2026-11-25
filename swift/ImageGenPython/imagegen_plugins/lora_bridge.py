@@ -15,8 +15,7 @@ if _REPO_ROOT not in sys.path:
 
 from workers.ipc_json import emit_message, parse_command_line, read_line
 
-_IMPORT_PROGRESS_PROBE_STEPS = 6
-_IMPORT_PROGRESS_SKIP_PROBE_STEPS = 3
+_IMPORT_PROGRESS_STEPS = 3
 _DEFAULT_REFERENCE_PROMPT = "test image of person standing"
 
 _active_import_thread: Optional[threading.Thread] = None
@@ -720,16 +719,17 @@ def _handle_save_metadata(cmd: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _probe_fallback_prompt(reference_prompt: str) -> str:
-    return (reference_prompt or "test").strip() or "test"
-
-
 def _rollback_new_import_entry(entry, created_new: bool) -> None:
     if not created_new or entry is None:
         return
     try:
-        from imagegen_plugins.lora_user_entries import remove_user_lora_files
+        from imagegen_plugins.lora_user_entries import (
+            remove_user_lora_files,
+            weights_live_outside_user_cache,
+        )
 
+        if weights_live_outside_user_cache(entry):
+            return
         remove_user_lora_files(entry)
     except Exception:
         pass
@@ -744,13 +744,12 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
         from imagegen_plugins.image_gen_persistence import (
             enrich_lora_origin_metadata,
             register_user_lora,
+            stage_user_lora_entry,
             update_lora_entry_metadata,
         )
-        from imagegen_plugins.lora_catalog import get_lora_entry, lora_model_support, lora_probe_prompt
-        from imagegen_plugins.lora_compatibility_checker import probe_lora_on_model
+        from imagegen_plugins.lora_catalog import get_lora_entry
         from imagegen_plugins.lora_model_registry import (
             host_id_for_lora_model,
-            klein_lora_model_aliases,
             lora_probe_model_is_local,
         )
         from imagegen_plugins.lora_user_entries import (
@@ -790,6 +789,7 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
         safetensors_origin = str(cmd.get("safetensors_origin") or "").strip()
         web_page_url = str(cmd.get("web_page_url") or "").strip()
         skip_probe = bool(cmd.get("skip_compatibility_probe"))
+        stage_for_test_loras = bool(cmd.get("stage_for_test_loras"))
 
         if cancelled():
             emit_message(
@@ -803,7 +803,7 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
             )
             return
 
-        emit_progress("Validating LoRA weights…", 0, _IMPORT_PROGRESS_PROBE_STEPS)
+        emit_progress("Validating LoRA weights…", 0, _IMPORT_PROGRESS_STEPS)
         source = validate_safetensors_source(source_path)
         if not lora_probe_model_is_local(model_key):
             raise RuntimeError(
@@ -813,7 +813,7 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
         host_id = host_id_for_lora_model(model_key)
         if not host_id:
             raise ValueError(f"LoRAs are not supported for model {model_key!r}.")
-        emit_progress("Preparing LoRA entry…", 1, _IMPORT_PROGRESS_PROBE_STEPS)
+        emit_progress("Preparing LoRA entry…", 1, _IMPORT_PROGRESS_STEPS)
         if reuse_lora_id:
             entry = get_lora_entry(reuse_lora_id)
             if entry is None:
@@ -847,8 +847,11 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
             except OSError:
                 src_resolved = source
             if src_resolved.is_file():
-                dest = copy_lora_to_user_cache(source, entry.lora_id)
-                update_user_lora_local_path(entry.lora_id, str(dest))
+                if stage_for_test_loras:
+                    update_user_lora_local_path(entry.lora_id, str(src_resolved))
+                else:
+                    dest = copy_lora_to_user_cache(source, entry.lora_id)
+                    update_user_lora_local_path(entry.lora_id, str(dest))
                 entry = get_lora_entry(entry.lora_id)
                 if entry is None:
                     raise ValueError(f"LoRA {reuse_lora_id!r} was not found.")
@@ -885,6 +888,7 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
                     filename=filename,
                     safetensors_origin=safetensors_origin or None,
                     web_page_url=web_page_url or None,
+                    copy_to_cache=not stage_for_test_loras,
                 )
                 if recovery_source_path:
                     from dataclasses import replace
@@ -896,86 +900,25 @@ def _run_import_worker(cmd: Dict[str, Any], job_id: str) -> None:
             model_key,
             catalog_host_id=entry.host_id,
         )
-        support = lora_model_support().get(entry.lora_id, ())
-        aliases = klein_lora_model_aliases(model_key)
-        already_supported = any(m in support for m in aliases)
-        progress_max = (
-            _IMPORT_PROGRESS_SKIP_PROBE_STEPS
-            if skip_probe or already_supported
-            else _IMPORT_PROGRESS_PROBE_STEPS
-        )
-        if skip_probe:
+        progress_max = _IMPORT_PROGRESS_STEPS
+        if stage_for_test_loras:
+            emit_progress("Saving for Test LoRAs…", 2, progress_max)
+            stage_user_lora_entry(entry)
+        elif skip_probe:
             emit_progress(
                 f"Saving (assuming compatibility with {lora_model_display_name(model_key)})…",
                 2,
                 progress_max,
             )
-        elif not already_supported:
-            emit_progress(
-                f"Testing compatibility on {lora_model_display_name(model_key)}…",
-                1,
-                progress_max,
+            register_user_lora(
+                entry,
+                model_key=model_key,
+                supported_models=[model_key],
             )
-
-            def activity_callback(message: str) -> None:
-                emit_progress(message, 2, progress_max)
-
-            ok = probe_lora_on_model(
-                model_key,
-                entry.local_path or "",
-                entry.scale,
-                cancelled,
-                entry=entry,
-                probe_prompt=lora_probe_prompt(
-                    entry,
-                    fallback=_probe_fallback_prompt(reference_prompt),
-                    weights_path=entry.local_path or "",
-                    allow_online=False,
-                ),
-                activity_callback=activity_callback,
+        else:
+            raise RuntimeError(
+                "LoRA import requires skip_compatibility_probe or stage_for_test_loras."
             )
-            if cancelled():
-                _rollback_new_import_entry(entry, created_new)
-                emit_message(
-                    {
-                        "type": "result",
-                        "job_id": job_id,
-                        "command": "import_lora",
-                        "success": False,
-                        "message": "Cancelled",
-                        "entry": _entry_to_dict(entry, model_key=model_key),
-                    }
-                )
-                return
-            if not ok:
-                _rollback_new_import_entry(entry, created_new)
-                emit_message(
-                    {
-                        "type": "result",
-                        "job_id": job_id,
-                        "command": "import_lora",
-                        "success": False,
-                        "message": (
-                            f"LoRA «{entry.display_name}» failed the compatibility test for "
-                            f"{lora_model_display_name(model_key)}."
-                        ),
-                        "entry": _entry_to_dict(entry, model_key=model_key),
-                        "created_new_entry": created_new,
-                    }
-                )
-                return
-        elif already_supported:
-            emit_progress(
-                "LoRA already tested for this model; skipping probe…",
-                2,
-                progress_max,
-            )
-        emit_progress("Saving LoRA…", progress_max - 1, progress_max)
-        register_user_lora(
-            entry,
-            model_key=model_key,
-            supported_models=[model_key],
-        )
         try:
             emit_progress("Looking up source metadata…", progress_max, progress_max)
             enrich_lora_origin_metadata(entry.lora_id)
@@ -1255,7 +1198,7 @@ def _execute_check_loras_prepare(cmd: Dict[str, Any], job_id: str) -> Dict[str, 
     try:
         cfg = get_config().load_settings()
         candidates, plan, plan_stats = plan_disk_lora_probes(
-            cfg, dedupe=True, options=options
+            cfg, dedupe=False, options=options
         )
         if _check_loras_cancel_flag[0]:
             return {

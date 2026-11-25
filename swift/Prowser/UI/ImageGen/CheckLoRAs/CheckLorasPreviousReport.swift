@@ -12,6 +12,20 @@ enum CheckLorasPreviousReport {
             .appendingPathComponent("check_loras_last_results.txt")
     }
 
+    /// Detailed Python debug report (``write_check_loras_report`` in check_loras_debug.py).
+    static func debugReportURL(profilePaths: ProfilePaths) -> URL {
+        logsDirectory(profilePaths: profilePaths)
+            .appendingPathComponent("check_loras_last_run.txt")
+    }
+
+    static func loadDebugReport(profilePaths: ProfilePaths) -> String? {
+        let url = debugReportURL(profilePaths: profilePaths)
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return text
+    }
+
     static func cancelledBannerURL(profilePaths: ProfilePaths) -> URL {
         logsDirectory(profilePaths: profilePaths)
             .appendingPathComponent("check_loras_last_results_banner.txt")

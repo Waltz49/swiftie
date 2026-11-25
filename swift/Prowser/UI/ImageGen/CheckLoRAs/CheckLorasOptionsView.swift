@@ -319,8 +319,8 @@ struct CheckLorasOptionsView: View {
                 let suffix = count == 1 ? "" : "s"
                 Text(
                     "\(count) top-level Downloads file\(suffix) in this scan. "
-                        + "Passing probes copy weights into the LoRA cache; duplicates of "
-                        + "files already in the library may be removed from Downloads before probing."
+                        + "Passing probes copy weights into the LoRA cache; Downloads files are "
+                        + "left alone unless the option below is on and the probe passes."
                 )
                 .font(.callout)
                 .foregroundStyle(.secondary)

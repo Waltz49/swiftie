@@ -249,6 +249,48 @@ struct CheckLorasOptions: Equatable {
             "path:\((path as NSString).standardizingPath)"
         }
     }
+
+    /// Applies a one-shot launch selection while keeping persisted registration/probe options.
+    func applyingLaunchSelection(
+        _ selection: CheckLorasLaunchSelection,
+        choices: [CheckLorasProbeChoice],
+        installedModelKeys: [String]
+    ) -> CheckLorasOptions {
+        var merged = self
+        let standardized = (selection.weightsPath as NSString).standardizingPath
+        let pathAliases: Set<String> = [
+            selection.weightsPath,
+            standardized,
+            "path:\(selection.weightsPath)",
+            "path:\(standardized)",
+        ]
+        let matchedKey = choices.first { choice in
+            if pathAliases.contains(choice.key) { return true }
+            let weights = choice.weightsPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !weights.isEmpty else { return false }
+            let stdWeights = (weights as NSString).standardizingPath
+            return pathAliases.contains(weights)
+                || pathAliases.contains(stdWeights)
+                || pathAliases.contains("path:\(weights)")
+                || pathAliases.contains("path:\(stdWeights)")
+        }?.key ?? "path:\(standardized)"
+
+        if installedModelKeys.contains(selection.modelKey) {
+            merged.modelScope = Self.modelScopeSelected
+            merged.selectedModelKeys = [selection.modelKey]
+        }
+        merged.loraScope = Self.loraScopeSelected
+        merged.selectedLoraKeys = [matchedKey]
+        merged.probePrompt = Self.normalizedProbePrompt(selection.probePrompt)
+        return merged
+    }
+}
+
+/// Transient Test LoRAs scope after LoRA add/edit (not written until the user runs Test LoRAs).
+struct CheckLorasLaunchSelection: Equatable {
+    var modelKey: String
+    var weightsPath: String
+    var probePrompt: String
 }
 
 struct CheckLorasPrescanResult: Equatable {
@@ -614,7 +656,10 @@ final class LoRAService {
 
         out["reusing"] = false
         out["display_name"] = LoRAUserEntries.displayName(from: url)
-        if let trigger = LoRASafetensorsMetadata.triggerWord(fromFile: url.path) {
+        // Do not guess trigger from filename; only embedded safetensors metadata when present.
+        if let trigger = LoRASafetensorsMetadata.triggerWord(fromFile: url.path),
+           !trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
             out["trigger_word"] = trigger
         }
         let provenance = LoRAFileProvenance.provenanceSuggestions(for: url.path)

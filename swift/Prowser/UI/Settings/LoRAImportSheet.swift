@@ -95,13 +95,20 @@ struct LoRAImportSheet: View {
         // Normalizes bound field text only; catalog/settings are written in importAdd on Save.
         .imageGenPromptSentenceCaseClickAwayCommit()
         .onAppear {
-            if !initialSourcePath.isEmpty {
-                sourcePath = initialSourcePath
-            }
             if case .add = mode {
                 referencePrompt = LoraAddReferencePromptSettings.load(config: appState.config)
             }
-            Task { await loadEditIfNeeded() }
+            if !initialSourcePath.isEmpty {
+                sourcePath = initialSourcePath
+            }
+            Task {
+                await loadEditIfNeeded()
+                if case .add = mode,
+                   !sourcePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                {
+                    await validatePath()
+                }
+            }
         }
         .onChange(of: sourcePath) { _, _ in
             guard case .add = mode else { return }
@@ -135,7 +142,7 @@ struct LoRAImportSheet: View {
                 Spacer()
                 LoRAImportCopyButton(text: referencePrompt)
             }
-            Text("Used for compatibility test images for this LoRA.")
+            Text("Used as the probe prompt when you continue with Test & Save into Test LoRAs.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             LoRAReferencePromptEditor(text: $referencePrompt)
@@ -156,8 +163,12 @@ struct LoRAImportSheet: View {
                 ) {
                     Task { await importAdd(skipCompatibilityProbe: true) }
                 },
-                DialogButton("Test & Save", isDefault: true) {
-                    Task { await importAdd(skipCompatibilityProbe: false) }
+                DialogButton(
+                    "Test & Save",
+                    isDefault: true,
+                    help: "Save metadata, then open Test LoRAs with this LoRA and base model selected."
+                ) {
+                    Task { await importAdd(skipCompatibilityProbe: true, routeToTestLoras: true) }
                 },
             ]
         case .edit:
@@ -170,8 +181,12 @@ struct LoRAImportSheet: View {
                 ) {
                     Task { await importAdd(skipCompatibilityProbe: true) }
                 },
-                DialogButton("Test & Save", isDefault: true) {
-                    Task { await importAdd(skipCompatibilityProbe: false) }
+                DialogButton(
+                    "Test & Save",
+                    isDefault: true,
+                    help: "Save metadata, then open Test LoRAs with this LoRA and base model selected."
+                ) {
+                    Task { await importAdd(skipCompatibilityProbe: true, routeToTestLoras: true) }
                 },
             ]
         }
@@ -233,19 +248,11 @@ struct LoRAImportSheet: View {
     }
 
     private func applyPrimingFromValidation(_ result: [String: Any]) {
-        if triggerWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if let trigger = result["trigger_word"] as? String,
-               !trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            {
-                triggerWord = trigger
-            } else {
-                let path = (result["display_path"] as? String ?? sourcePath)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !path.isEmpty {
-                    let fallback = Self.defaultLabelFromPath(path)
-                    if !fallback.isEmpty { triggerWord = fallback }
-                }
-            }
+        if triggerWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let trigger = result["trigger_word"] as? String,
+           !trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            triggerWord = trigger
         }
         if safetensorsOrigin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let origin = result["safetensors_origin"] as? String,
@@ -320,7 +327,7 @@ struct LoRAImportSheet: View {
         }
     }
 
-    private func importAdd(skipCompatibilityProbe: Bool) async {
+    private func importAdd(skipCompatibilityProbe: Bool, routeToTestLoras: Bool = false) async {
         guard !isImporting else { return }
         errorMessage = nil
         ImageGenPromptSentenceCase.flushLoraMetadataStrings(
@@ -353,7 +360,7 @@ struct LoRAImportSheet: View {
         // Persist only when the user confirms Save / Test & Save; Cancel and Esc dismiss without this path.
         LoraAddReferencePromptSettings.save(referencePrompt, config: appState.config)
 
-        if case .edit(let loraID) = mode, skipCompatibilityProbe {
+        if case .edit(let loraID) = mode, skipCompatibilityProbe, !routeToTestLoras {
             do {
                 try await appState.workers.lora.saveMetadata(
                     loraID: loraID,
@@ -402,6 +409,9 @@ struct LoRAImportSheet: View {
         if skipCompatibilityProbe {
             payload["skip_compatibility_probe"] = true
         }
+        if routeToTestLoras {
+            payload["stage_for_test_loras"] = true
+        }
 
         let isEditImport: Bool
         if case .edit = mode {
@@ -409,15 +419,10 @@ struct LoRAImportSheet: View {
         } else {
             isEditImport = false
         }
-        let title: String = {
-            if isEditImport {
-                return skipCompatibilityProbe ? "Edit LoRA — Saving" : "Edit LoRA"
-            }
-            return skipCompatibilityProbe ? "Add LoRA — Saving" : "Add LoRA"
-        }()
+        let title: String = isEditImport ? "Edit LoRA — Saving" : "Add LoRA — Saving"
         let progress = CancellableProgressPanelController(
             title: title,
-            labelText: skipCompatibilityProbe ? "Saving…" : "Starting…",
+            labelText: "Saving…",
             maximum: 100,
             showsTimeRemainingEstimate: false,
             throttleProgressUpdates: false,
@@ -456,6 +461,20 @@ struct LoRAImportSheet: View {
             if result["success"] as? Bool == true {
                 NotificationCenter.default.post(name: .prowserLoraCatalogChanged, object: nil)
                 dismiss()
+                if routeToTestLoras {
+                    let entry = result["entry"] as? [String: Any]
+                    let savedPath = (entry?["local_path"] as? String)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let weightsPath = savedPath.isEmpty ? path : savedPath
+                    CheckLorasController.present(
+                        from: appState,
+                        launchSelection: CheckLorasLaunchSelection(
+                            modelKey: modelKey,
+                            weightsPath: weightsPath,
+                            probePrompt: referencePrompt
+                        )
+                    )
+                }
             } else {
                 errorMessage = result["message"] as? String ?? "Import failed."
             }
