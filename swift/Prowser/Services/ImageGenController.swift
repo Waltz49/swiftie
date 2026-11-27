@@ -233,6 +233,7 @@ final class ImageGenController {
         self.fluxPromptTasks = fluxPromptTasks
         self.foregroundTasks = foregroundTasks
         self.registry = registry
+        LoraTriggerPlacement.bind(config: config)
         let imagegen = config.rawSettings()["imagegen"] as? [String: Any] ?? [:]
         reloadToolbarSettings(from: imagegen)
         restorePersistedJobQueue()
@@ -3509,13 +3510,17 @@ final class ImageGenController {
         let plugin = ImageGenPluginCatalog.plugin(pluginID: row.pluginID)
         let values = jobCardHoverValues(for: row)
         let fullPrompt = jobCardHoverFullPrompt(for: row)
-        let loraLabel = row.isActive ? lastResolvedLoraStatusLabel : nil
+        let loraLabel = row.isActive
+            ? lastResolvedLoraStatusLabel
+            : JobGenerationTooltipText.resolvedLoraStatusCombined(from: row.statusView)
+        let loraCatalogLC = LoRACatalogStore(paths: config.profilePaths).load()
         return JobGenerationTooltipText.make(
             plugin: plugin,
             values: values,
             fullPrompt: fullPrompt,
             displayedPrompt: displayedPrompt,
-            loraLabel: loraLabel
+            loraLabel: loraLabel,
+            loraCatalogLC: loraCatalogLC
         )
     }
 
@@ -3563,6 +3568,29 @@ final class ImageGenController {
 
     func refreshJobCardTooltipPreference() {
         bumpQueueRevision()
+    }
+
+    /// Rebuild queued and active job-card prompts from the current trigger placement.
+    func refreshJobCardsForTriggerPlacement() {
+        var changed = false
+        let jobIDs = queue.jobs.map(\.jobID)
+        for jobID in jobIDs {
+            guard let index = queue.jobs.firstIndex(where: { $0.jobID == jobID }) else { continue }
+            let before = queue.jobs[index].statusView?.fingerprint() ?? ""
+            refreshQueuedJobStatusSynchronously(at: index, bumpRevision: false)
+            guard let afterIndex = queue.jobs.firstIndex(where: { $0.jobID == jobID }) else { continue }
+            if (queue.jobs[afterIndex].statusView?.fingerprint() ?? "") != before {
+                changed = true
+            }
+        }
+        let beforeActive = activeStatusView?.fingerprint() ?? ""
+        refreshActiveJobStatusViewSynchronously()
+        if (activeStatusView?.fingerprint() ?? "") != beforeActive {
+            changed = true
+        }
+        if changed {
+            bumpQueueRevision()
+        }
     }
 
     private func wireBridgeCallbacks() {

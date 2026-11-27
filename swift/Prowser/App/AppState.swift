@@ -486,6 +486,7 @@ final class AppState {
         // Lifetime bus subscriptions (app teardown ends the process).
         _ = eventBus.subscribe(.settingsChanged) { [weak self] event in
             guard let self else { return }
+            self.imageGen.refreshJobCardsForTriggerPlacement()
             self.menuRefresh.refreshAll()
             self.loadSidebarToolbarSettings()
             self.theme.reload()

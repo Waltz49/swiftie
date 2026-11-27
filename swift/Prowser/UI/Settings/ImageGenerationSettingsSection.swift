@@ -56,6 +56,8 @@ struct ImageGenerationSettingsSection: View {
                         defaultValue: true,
                         onGear: { appState.chat.openRejectedPhrases() }
                     )
+
+                    triggerPlacementSection()
                 }
                 .padding(.horizontal, 20)
             }
@@ -346,6 +348,44 @@ struct ImageGenerationSettingsSection: View {
                 let px = ImageGenDimLimits.dimensionFromSliderIndex(Int(newValue))
                 appState.config.setValue(px, forKey: "imagegen_max_generation_dimension")
                 settingsChanged()
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func triggerPlacementSection() -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Trigger placement")
+                .font(.headline)
+                .preferencesScanRecordsLabel("Trigger placement")
+            Picker(
+                "Trigger placement",
+                selection: triggerPlacementPickerBinding()
+            ) {
+                Text("Before user prompt").tag(LoraTriggerPlacement.beforeValue)
+                Text("After user prompt").tag(LoraTriggerPlacement.afterValue)
+            }
+            .preferencesScanRecordsLabel("Trigger placement")
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            .padding(.leading, 40)
+        }
+    }
+
+    private func triggerPlacementPickerBinding() -> Binding<String> {
+        Binding(
+            get: {
+                LoraTriggerPlacement.from(config: appState.config).position == .after
+                    ? LoraTriggerPlacement.afterValue
+                    : LoraTriggerPlacement.beforeValue
+            },
+            set: { newValue in
+                let placement = newValue == LoraTriggerPlacement.afterValue
+                    ? LoraTriggerPlacement.afterValue
+                    : LoraTriggerPlacement.beforeValue
+                appState.config.setValue(placement, forKey: LoraTriggerPlacement.settingsKey)
+                settingsChanged()
+                appState.imageGen.refreshJobCardsForTriggerPlacement()
             }
         )
     }

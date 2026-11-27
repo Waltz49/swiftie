@@ -47,6 +47,7 @@ enum QueueJobStatusRefresher {
             hasFluxAI ? "1" : "0",
             storedFullPrompt,
             loraLabel ?? "",
+            "loraTriggerPlacement=\(LoraTriggerPlacement.current().fingerprintToken)",
         ]
         for key in valuesFingerprintKeys {
             if let value = values[key] {

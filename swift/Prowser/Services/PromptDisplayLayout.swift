@@ -246,6 +246,34 @@ enum JobGenerationTooltipText {
             .joined(separator: " ")
     }
 
+    /// Combined ``First [1] + Second [0.5]`` label from job-card status rows (matches on-card LoRA display).
+    static func resolvedLoraStatusCombined(from view: QueueJobStatusView?) -> String? {
+        guard let view else { return nil }
+        var parts: [String] = []
+        var inLoraSection = false
+        for row in view.rows {
+            switch row {
+            case .labelValue(let label, let value):
+                let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmedLabel == "LoRA:" {
+                    inLoraSection = true
+                    if !trimmedValue.isEmpty {
+                        parts.append(trimmedValue)
+                    }
+                } else if inLoraSection, trimmedLabel.isEmpty, !trimmedValue.isEmpty {
+                    parts.append(trimmedValue)
+                } else if !trimmedLabel.isEmpty {
+                    inLoraSection = false
+                }
+            default:
+                break
+            }
+        }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " + ")
+    }
+
     private static func loraTooltipLines(
         values: [String: Any],
         pipelineID: String,

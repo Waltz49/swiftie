@@ -1,5 +1,55 @@
 import Foundation
 
+/// Where auto-added LoRA trigger words sit relative to the user prompt.
+/// Settings → Image Generation → Prompt Modification.
+struct LoraTriggerPlacement: Equatable, Sendable {
+    enum Position: String, Sendable {
+        case before
+        case after
+    }
+
+    var position: Position
+
+    static let settingsKey = "imagegen_lora_trigger_placement"
+    static let beforeValue = Position.before.rawValue
+    static let afterValue = Position.after.rawValue
+
+    /// Historical behavior: triggers above the user prompt.
+    static let `default` = LoraTriggerPlacement(position: .before)
+
+    var beforeUserPrompt: Bool { position == .before }
+    var afterUserPrompt: Bool { position == .after }
+    var insertsTriggers: Bool { true }
+
+    var fingerprintToken: String { position.rawValue }
+
+    @MainActor
+    static func from(config: AppConfig) -> LoraTriggerPlacement {
+        let stored = config.string(forKey: settingsKey, default: beforeValue)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if stored == afterValue {
+            return LoraTriggerPlacement(position: .after)
+        }
+        return .default
+    }
+
+    @MainActor private static weak var boundConfig: AppConfig?
+
+    /// Same ``AppConfig`` instance the settings window writes. Read at format time.
+    @MainActor
+    static func bind(config: AppConfig?) {
+        boundConfig = config
+    }
+
+    static func current() -> LoraTriggerPlacement {
+        guard Thread.isMainThread else { return .default }
+        return MainActor.assumeIsolated {
+            guard let config = boundConfig else { return .default }
+            return from(config: config)
+        }
+    }
+}
+
 /// Port of ``lora_trigger_prompt_guard`` for snapshotted Swift worker payloads.
 enum ImageGenLoraTriggerPromptGuard {
     static func applyForRun(_ values: inout [String: Any]) {
@@ -16,7 +66,11 @@ enum ImageGenLoraTriggerPromptGuard {
         if missing.isEmpty {
             return promptS
         }
-        return formatPromptWithTriggers(promptS, triggerBlock: missing.joined(separator: "\n"))
+        return formatPromptWithTriggers(
+            promptS,
+            triggerBlock: missing.joined(separator: "\n"),
+            placement: LoraTriggerPlacement.current()
+        )
     }
 
     private static func missingLoraTriggerWords(prompt: String, values: [String: Any]) -> [String] {
@@ -57,11 +111,19 @@ enum ImageGenLoraTriggerPromptGuard {
         return promptS.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    private static func formatPromptWithTriggers(_ promptS: String, triggerBlock: String) -> String {
+    private static func formatPromptWithTriggers(
+        _ promptS: String,
+        triggerBlock: String,
+        placement: LoraTriggerPlacement
+    ) -> String {
         let block = triggerBlock.trimmingCharacters(in: .whitespacesAndNewlines)
         if block.isEmpty { return promptS }
         if promptS.isEmpty { return block }
-        // TRIGGER_POSITION = 0 (top) in thumbnails.thumbnail_constants
-        return "\(block)\n\n\(promptS)"
+        switch placement.position {
+        case .before:
+            return "\(block)\n\(promptS)"
+        case .after:
+            return "\(promptS)\n\(block)"
+        }
     }
 }

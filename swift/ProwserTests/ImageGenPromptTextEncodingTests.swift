@@ -197,6 +197,60 @@ final class ImageGenPromptTextEncodingTests: XCTestCase {
         XCTAssertFalse(tip.contains("a cat"), "prompt hidden when it matches card display")
     }
 
+    func testJobGenerationTooltipResolvesUserLoraDisplayNameFromCatalog() {
+        guard let plugin = ImageGenPluginCatalog.plugin(pluginID: "flux_klein_9b_kv_create") else {
+            XCTFail("missing flux_klein_9b_kv_create plugin")
+            return
+        }
+        let loraID = "user_tooltip_lora_test"
+        let lc: [String: Any] = [
+            LoRACatalogSettings.userEntriesKey: [
+                loraID: [
+                    "host_id": LoRAHostRegistry.flux2Klein,
+                    "lora_id": loraID,
+                    "display_name": "Friendly LoRA Name",
+                    "repo_id": "",
+                    "filename": "",
+                    "scale": 1,
+                    "best_guess": 1,
+                    "local_path": "/tmp/\(loraID).safetensors",
+                    "base_hf_model_id": LoRAHFModelIDs.flux2Klein9BKV,
+                    "min_steps": 2,
+                ],
+            ],
+        ]
+        let values: [String: Any] = [
+            "mflux_lora_stack": [loraID],
+            "mflux_lora_scales": [0.8],
+            "width": 512,
+            "height": 512,
+            "steps": 4,
+            "prompt": "test",
+        ]
+        let tip = JobGenerationTooltipText.make(
+            plugin: plugin,
+            values: values,
+            fullPrompt: "test",
+            displayedPrompt: "test",
+            loraCatalogLC: lc
+        )
+        XCTAssertTrue(tip.contains("Friendly LoRA Name [0.8]"), "tooltip should use catalog display name, got: \(tip)")
+        XCTAssertFalse(tip.contains(loraID))
+    }
+
+    func testResolvedLoraStatusCombinedFromJobCardRows() {
+        let view = QueueJobStatusView(rows: [
+            .labelValue(label: "Model:", value: "FLUX"),
+            .labelValue(label: "LoRA:", value: "First [1]"),
+            .labelValue(label: "", value: "Second [0.5]"),
+            .prompt(label: "Prompt:", value: "cat"),
+        ])
+        XCTAssertEqual(
+            JobGenerationTooltipText.resolvedLoraStatusCombined(from: view),
+            "First [1] + Second [0.5]"
+        )
+    }
+
     func testJobGenerationTooltipShowsTruncatedPromptOnly() {
         guard let plugin = ImageGenPluginCatalog.plugin(pluginID: "flux_schnell_mflux") else {
             XCTFail("missing flux_schnell_mflux plugin")

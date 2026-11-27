@@ -332,6 +332,7 @@ final class AppConfig {
         settingsSnapshot = nil
         migrateRestoreStateIfNeeded()
         migrateImageGenLegacyIfNeeded()
+        migrateLoraTriggerPlacementIfNeeded()
         mergeMissingDefaults()
     }
 
@@ -787,10 +788,31 @@ final class AppConfig {
     // MARK: - Private
 
     private func mergeMissingDefaults() {
+        migrateLoraTriggerPlacementIfNeeded()
         let defaults = Self.defaultSettings()
         for (key, value) in defaults where settings[key] == nil {
             settings[key] = value
         }
+    }
+
+    /// Dual-checkbox era → radio `imagegen_lora_trigger_placement` (runs before default merge).
+    private func migrateLoraTriggerPlacementIfNeeded() {
+        let legacyAfterKey = "imagegen_lora_trigger_after_user_prompt"
+        let legacyBeforeKey = "imagegen_lora_trigger_before_user_prompt"
+        guard settings[legacyAfterKey] != nil, settings[legacyBeforeKey] != nil else { return }
+        let legacyAfter = settings[legacyAfterKey] as? Bool ?? false
+        let legacyBefore = settings[legacyBeforeKey] as? Bool ?? true
+        let legacyPlacement = legacyAfter && !legacyBefore
+            ? LoraTriggerPlacement.afterValue
+            : LoraTriggerPlacement.beforeValue
+        if settings[LoraTriggerPlacement.settingsKey] == nil {
+            settings[LoraTriggerPlacement.settingsKey] = legacyPlacement
+        } else if settings[LoraTriggerPlacement.settingsKey] as? String == LoraTriggerPlacement.beforeValue,
+                  legacyPlacement == LoraTriggerPlacement.afterValue {
+            settings[LoraTriggerPlacement.settingsKey] = LoraTriggerPlacement.afterValue
+        }
+        settings.removeValue(forKey: legacyAfterKey)
+        settings.removeValue(forKey: legacyBeforeKey)
     }
 
     private func migrateImageGenLegacyIfNeeded() {
@@ -1024,6 +1046,7 @@ final class AppConfig {
             "imagegen_output_format": "png",
             "imagegen_low_ram": true,
             "imagegen_include_triggers_in_exif": false,
+            LoraTriggerPlacement.settingsKey: LoraTriggerPlacement.beforeValue,
             "imagegen_unload_models_when_queue_held": false,
             "imagegen_unload_image_models_during_ai_refinement": false,
             "imagegen_unload_lmstudio_models_before_generation": true,
