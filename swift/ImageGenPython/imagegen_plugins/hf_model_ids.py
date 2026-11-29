@@ -15,11 +15,14 @@ REALISTIC_VISION_V4_NOVAE = "SG161222/Realistic_Vision_V4.0_noVAE"
 REALISTIC_VISION_V6_NOVAE = "SG161222/Realistic_Vision_V6.0_B1_noVAE"
 
 # Default local Civitai/HF single-file checkpoint when HF diffusers cache is absent.
-REALISTIC_VISION_V6_DEFAULT_CHECKPOINT = (
-    "~/Downloads/Realistic_Vision_V6.0_NV_B1_fp16.safetensors"
+REALISTIC_VISION_V6_CHECKPOINT_CANDIDATES: tuple[str, ...] = (
+    "~/Downloads/Realistic_Vision_V6.0_NV_B1.safetensors",
+    "~/Downloads/Realistic_Vision_V6.0_NV_B1_fp16.safetensors",
 )
-SD15_DEFAULT_CHECKPOINT_BY_REPO: dict[str, str] = {
-    REALISTIC_VISION_V6_NOVAE: REALISTIC_VISION_V6_DEFAULT_CHECKPOINT,
+# Empty: resolved via hub cache (imports from ``REALISTIC_VISION_V6_CHECKPOINT_CANDIDATES``).
+REALISTIC_VISION_V6_DEFAULT_CHECKPOINT = ""
+SD15_DEFAULT_CHECKPOINT_BY_REPO: dict[str, str | tuple[str, ...]] = {
+    REALISTIC_VISION_V6_NOVAE: REALISTIC_VISION_V6_CHECKPOINT_CANDIDATES,
 }
 ANYTHING_FURRY = "stablediffusionapi/anythingfurry"
 SD15_BASE_V1_5 = "stable-diffusion-v1-5/stable-diffusion-v1-5"
@@ -194,30 +197,54 @@ def lora_model_display_name(hf_model_id: str) -> str:
     return LORA_MODEL_DISPLAY_NAMES.get(hf_model_id, hf_model_id)
 
 
-def sd15_default_checkpoint_path(hf_model_id: str) -> "Path | None":
-    """Repo-specific local .safetensors when HF diffusers layout is not cached."""
-    from pathlib import Path
-
+def _sd15_download_import_candidates(hf_model_id: str) -> tuple[str, ...]:
     raw = SD15_DEFAULT_CHECKPOINT_BY_REPO.get((hf_model_id or "").strip())
     if not raw:
+        return ()
+    if isinstance(raw, str):
+        return (raw,)
+    return tuple(str(item) for item in raw)
+
+
+def sd15_default_checkpoint_path(hf_model_id: str) -> "Path | None":
+    """Hub-cache Civitai checkpoint, importing from Downloads when configured."""
+    from imagegen_plugins.sd15_checkpoint_store import ensure_sd15_checkpoint_installed
+
+    rid = (hf_model_id or "").strip()
+    if not rid:
         return None
-    path = Path(raw).expanduser()
-    if path.is_file() and path.suffix.lower() == ".safetensors" and path.stat().st_size > 0:
-        return path
-    return None
+    return ensure_sd15_checkpoint_installed(
+        rid, import_candidates=_sd15_download_import_candidates(rid)
+    )
 
 
 def resolve_sd15_checkpoint_path(
     hf_model_id: str, checkpoint_path: str | None = None
 ) -> "Path | None":
-    """Payload checkpoint_path, else repo default map entry."""
+    """Payload checkpoint_path (installed into hub cache when needed), else repo defaults."""
     from pathlib import Path
 
+    from imagegen_plugins.sd15_checkpoint_store import (
+        resolve_checkpoint_into_store,
+        sd15_stored_checkpoint_path,
+    )
+
+    rid = (hf_model_id or "").strip()
+    import_candidates = _sd15_download_import_candidates(rid)
     text = str(checkpoint_path or "").strip()
     if text:
         path = Path(text).expanduser()
+        stored = sd15_stored_checkpoint_path(rid)
+        try:
+            if path.resolve() == stored.resolve() and stored.is_file():
+                return stored
+        except OSError:
+            pass
         if path.is_file() and path.suffix.lower() == ".safetensors" and path.stat().st_size > 0:
-            return path
+            return resolve_checkpoint_into_store(
+                rid, path, import_candidates=import_candidates
+            )
+        return None
     return sd15_default_checkpoint_path(hf_model_id)
 
 

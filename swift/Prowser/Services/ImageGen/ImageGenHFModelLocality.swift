@@ -9,10 +9,15 @@ enum ImageGenHFModelLocality {
     private static let sd15WeightSubdirs = ["unet", "text_encoder"]
     private static let sdxlWeightSubdirs = ["unet", "text_encoder", "text_encoder_2", "vae"]
     private static let sd15DefaultVAE = "stabilityai/sd-vae-ft-mse"
+    private static let sd15HubCheckpointSnapshot = "local-civitai"
+    private static let sd15HubCheckpointFilename = "checkpoint.safetensors"
 
-    /// Civitai / local .safetensors when HF diffusers layout is not cached (mirrors Python ``SD15_DEFAULT_CHECKPOINT_BY_REPO``).
-    private static let sd15DefaultCheckpointByRepo: [String: String] = [
-        LoRAHFModelIDs.realisticVisionV6NoVAE: "~/Downloads/Realistic_Vision_V6.0_NV_B1_fp16.safetensors",
+    /// Civitai import sources (moved into HF hub cache on first use; mirrors Python ``SD15_DEFAULT_CHECKPOINT_BY_REPO``).
+    private static let sd15DefaultCheckpointByRepo: [String: [String]] = [
+        LoRAHFModelIDs.realisticVisionV6NoVAE: [
+            "~/Downloads/Realistic_Vision_V6.0_NV_B1.safetensors",
+            "~/Downloads/Realistic_Vision_V6.0_NV_B1_fp16.safetensors",
+        ],
     ]
 
     private static var cache: [String: Bool] = [:]
@@ -62,7 +67,7 @@ enum ImageGenHFModelLocality {
         switch repoID {
         case LoRAHFModelIDs.realisticVisionV6NoVAE:
             return """
-            Realistic Vision V6.0 B1 can run from a Civitai checkpoint instead of downloading the full Hugging Face repo (~2 GB .safetensors). Put Realistic_Vision_V6.0_NV_B1_fp16.safetensors in ~/Downloads, or set checkpoint path in the Create dialog for this model.
+            Realistic Vision V6.0 B1 can run from a Civitai checkpoint instead of downloading the full Hugging Face repo (~2–4 GB .safetensors). Put Realistic_Vision_V6.0_NV_B1.safetensors (or Realistic_Vision_V6.0_NV_B1_fp16.safetensors) in ~/Downloads — Prowser moves it into your Hugging Face hub cache on first use — or choose a file in the Create dialog.
 
             You still need the SD VAE (\(vae)) — download it from this list if generation says the VAE is missing.
             """
@@ -165,20 +170,109 @@ enum ImageGenHFModelLocality {
     }
 
     private static func resolveSD15CheckpointPath(repoID: String, checkpointPath: String?) -> String? {
-        let candidates: [String]
+        let stored = sd15StoredCheckpointPath(repoID: repoID)
+        if isReadableSafetensorsFile(stored) {
+            return stored
+        }
         if let override = checkpointPath?.trimmingCharacters(in: .whitespacesAndNewlines), !override.isEmpty {
-            candidates = [override]
-        } else if let mapped = sd15DefaultCheckpointByRepo[repoID] {
-            candidates = [mapped]
-        } else {
+            let expanded = (override as NSString).expandingTildeInPath
+            guard isReadableSafetensorsFile(expanded) else { return nil }
+            if pathsAreSame(expanded, stored) {
+                return stored
+            }
+            if let installed = promoteCheckpointIntoStore(repoID: repoID, sourcePath: expanded) {
+                invalidateCache(repoID: repoID, pipelineID: "sd15_diffusers")
+                return installed
+            }
             return nil
         }
-        for raw in candidates {
-            let path = (raw as NSString).expandingTildeInPath
-            guard isReadableSafetensorsFile(path) else { continue }
-            return path
+        if let installed = ensureSd15CheckpointInstalled(repoID: repoID) {
+            invalidateCache(repoID: repoID, pipelineID: "sd15_diffusers")
+            return installed
         }
         return nil
+    }
+
+    private static func sd15StoredCheckpointPath(repoID: String) -> String {
+        let url = URL(fileURLWithPath: hfHubCacheRoot(), isDirectory: true)
+            .appendingPathComponent("models--\(repoID.replacingOccurrences(of: "/", with: "--"))", isDirectory: true)
+            .appendingPathComponent("snapshots", isDirectory: true)
+            .appendingPathComponent(sd15HubCheckpointSnapshot, isDirectory: true)
+            .appendingPathComponent(sd15HubCheckpointFilename, isDirectory: false)
+        return url.path
+    }
+
+    private static func sd15DownloadImportCandidates(repoID: String) -> [String] {
+        sd15DefaultCheckpointByRepo[repoID] ?? []
+    }
+
+    private static func ensureSd15CheckpointInstalled(repoID: String) -> String? {
+        let stored = sd15StoredCheckpointPath(repoID: repoID)
+        if isReadableSafetensorsFile(stored) {
+            return stored
+        }
+        for raw in sd15DownloadImportCandidates(repoID: repoID) {
+            let path = (raw as NSString).expandingTildeInPath
+            guard isReadableSafetensorsFile(path) else { continue }
+            if let installed = promoteCheckpointIntoStore(repoID: repoID, sourcePath: path) {
+                return installed
+            }
+        }
+        return nil
+    }
+
+    private static func promoteCheckpointIntoStore(repoID: String, sourcePath: String) -> String? {
+        let dest = sd15StoredCheckpointPath(repoID: repoID)
+        let fm = FileManager.default
+        let destDir = (dest as NSString).deletingLastPathComponent
+        if pathsAreSame(sourcePath, dest), isReadableSafetensorsFile(dest) {
+            return dest
+        }
+        guard isReadableSafetensorsFile(sourcePath) else { return nil }
+        try? fm.createDirectory(atPath: destDir, withIntermediateDirectories: true)
+        if isReadableSafetensorsFile(dest),
+           fileByteCount(sourcePath) == fileByteCount(dest) {
+            if isUnderDownloads(sourcePath) {
+                try? fm.removeItem(atPath: sourcePath)
+            }
+            return dest
+        }
+        do {
+            if isUnderDownloads(sourcePath) {
+                if fm.fileExists(atPath: dest) {
+                    try fm.removeItem(atPath: dest)
+                }
+                try fm.moveItem(atPath: sourcePath, toPath: dest)
+            } else {
+                if fm.fileExists(atPath: dest) {
+                    try fm.removeItem(atPath: dest)
+                }
+                try fm.copyItem(atPath: sourcePath, toPath: dest)
+            }
+        } catch {
+            return nil
+        }
+        guard isReadableSafetensorsFile(dest) else { return nil }
+        return dest
+    }
+
+    private static func isUnderDownloads(_ path: String) -> Bool {
+        let downloads = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Downloads", isDirectory: true).path
+        let parent = (path as NSString).deletingLastPathComponent
+        return (parent as NSString).standardizingPath == (downloads as NSString).standardizingPath
+    }
+
+    private static func pathsAreSame(_ lhs: String, _ rhs: String) -> Bool {
+        (lhs as NSString).standardizingPath == (rhs as NSString).standardizingPath
+    }
+
+    private static func fileByteCount(_ path: String) -> Int64? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let size = attrs[.size] as? NSNumber else {
+            return nil
+        }
+        return size.int64Value
     }
 
     private static func isReadableSafetensorsFile(_ path: String) -> Bool {

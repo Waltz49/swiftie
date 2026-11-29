@@ -1053,7 +1053,7 @@
       "max_generation_dimension": 1024,
       "merged_defaults": {
         "aspect_ratio_lock": false,
-        "checkpoint_path": "~/Downloads/Realistic_Vision_V6.0_NV_B1_fp16.safetensors",
+        "checkpoint_path": "",
         "copies": 1,
         "guidance_scale": 1.7,
         "height": 1024,

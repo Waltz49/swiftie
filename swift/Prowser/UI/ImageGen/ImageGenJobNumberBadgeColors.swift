@@ -35,8 +35,6 @@ struct ImageGenJobNumberBadgeView: View {
     var inError: Bool = false
     var fontSize: CGFloat = NSFont.smallSystemFontSize
 
-    private var showError: Bool { inError && !isActive }
-
     var body: some View {
         Text(ImageGenJobNumber.format(jobNumber))
             .font(.system(size: fontSize, weight: .bold))
@@ -47,13 +45,7 @@ struct ImageGenJobNumberBadgeView: View {
                     inError: inError
                 )
             )
-            .padding(.horizontal, showError ? 4 : 0)
-            .padding(.vertical, showError ? 1 : 0)
-            .background {
-                if showError {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(ImageGenJobNumberBadgeColors.errorBackgroundSwiftUI)
-                }
-            }
+            .padding(3)
+            .background(Color.black)
     }
 }
