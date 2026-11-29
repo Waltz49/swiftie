@@ -118,6 +118,10 @@ struct ImageGenPromptPlainTextEdit: NSViewRepresentable {
         host.refreshHeightAndScrollPolicy()
     }
 
+    static func dismantleNSView(_ host: ImageGenPromptPlainTextHostView, coordinator: Coordinator) {
+        host.prepareForRemoval()
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         @Binding var text: String
@@ -329,6 +333,7 @@ final class ImageGenPromptPlainTextHostView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        clipsToBounds = true
         translatesAutoresizingMaskIntoConstraints = false
 
         textView.isEditable = true
@@ -399,6 +404,19 @@ final class ImageGenPromptPlainTextHostView: NSView {
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: heightConstraint?.constant ?? 80)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshHeightAndScrollPolicy()
+        }
+    }
+
+    func prepareForRemoval() {
+        isHidden = true
+        textView.isEditable = false
     }
 
     override func setFrameSize(_ newSize: NSSize) {

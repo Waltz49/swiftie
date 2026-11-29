@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+extension Notification.Name {
+    /// Nested prompt plain-text editors changed height or visibility; relayout panel client scroll document.
+    static let imageGenPanelClientScrollLayoutNeeded = Notification.Name("imageGenPanelClientScrollLayoutNeeded")
+}
+
 // MARK: - Nested scroll views (prompt fields)
 
 /// Prompt nested scroll areas must not chain wheel events to the panel client scroll view.
@@ -64,6 +69,7 @@ struct ImageGenPanelClientScrollView<Content: View>: NSViewRepresentable {
         weak var hosting: NSHostingView<Content>?
         private var widthObserver: NSObjectProtocol?
         private var frameObserver: NSObjectProtocol?
+        private var layoutNeededObserver: NSObjectProtocol?
 
         func installWidthObservation(on scrollView: NSScrollView) {
             scrollView.contentView.postsBoundsChangedNotifications = true
@@ -80,6 +86,15 @@ struct ImageGenPanelClientScrollView<Content: View>: NSViewRepresentable {
             frameObserver = NotificationCenter.default.addObserver(
                 forName: NSView.frameDidChangeNotification,
                 object: scrollView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.scheduleLayout()
+                }
+            }
+            layoutNeededObserver = NotificationCenter.default.addObserver(
+                forName: .imageGenPanelClientScrollLayoutNeeded,
+                object: nil,
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -114,6 +129,9 @@ struct ImageGenPanelClientScrollView<Content: View>: NSViewRepresentable {
             }
             if let frameObserver {
                 NotificationCenter.default.removeObserver(frameObserver)
+            }
+            if let layoutNeededObserver {
+                NotificationCenter.default.removeObserver(layoutNeededObserver)
             }
         }
     }

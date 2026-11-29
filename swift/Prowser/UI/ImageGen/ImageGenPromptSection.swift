@@ -64,6 +64,7 @@ struct ImageGenPromptSection: View {
                 streamSession: promptStreamSession,
                 onEditingEnded: { onValuesChanged?() }
             )
+            .id("\(selectedPluginID)-image-gen-main-prompt")
 
             if showNegativePrompt {
                 ImageGenPromptPlainTextEdit(
@@ -72,10 +73,15 @@ struct ImageGenPromptSection: View {
                     maxLines: ImageGenPromptLayout.negativeMaxLines,
                     onEditingEnded: { onValuesChanged?() }
                 )
+                .id("\(selectedPluginID)-image-gen-negative-prompt")
             }
         }
         .onAppear {
             showImportButtons = shouldShowImportButtons
+            NotificationCenter.default.post(name: .imageGenPanelClientScrollLayoutNeeded, object: nil)
+        }
+        .onChange(of: showNegativePrompt) { _, _ in
+            NotificationCenter.default.post(name: .imageGenPanelClientScrollLayoutNeeded, object: nil)
         }
     }
 

@@ -169,6 +169,7 @@ struct ImageGenFluxPromptSection: View {
                     maxLines: ImageGenPromptLayout.systemPromptMaxLines,
                     sentenceCasePerLine: true
                 )
+                .id("image-gen-flux-system-prompt")
                 .onChange(of: systemPrompt) { _, text in
                     fluxContext.systemPromptOverride = text
                     persistSectionState()
