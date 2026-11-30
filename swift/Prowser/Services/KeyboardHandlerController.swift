@@ -1310,7 +1310,7 @@ final class KeyboardHandlerController {
 
     private func adjustSlideshow2Enlargement(appState: AppState, delta: Double) {
         let current = appState.config.double(forKey: "slideshow2_enlargement", default: 1.2)
-        let next = min(3.0, max(0.5, current + delta))
+        let next = min(5.0, max(0.5, current + delta))
         appState.config.updateSetting("slideshow2_enlargement", value: next)
         appState.config.applySettingsChange(emit: appState.eventBus)
         appState.status.show(String(format: "Panning zoom: %.1fx", next))

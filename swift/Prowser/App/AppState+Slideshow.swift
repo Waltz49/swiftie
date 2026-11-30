@@ -55,7 +55,7 @@ extension AppState {
         guard baseScale > 0 else { return }
 
         let targetScale = viewport.width / imageSize.width
-        let newEnlargement = min(3.0, max(0.5, targetScale / baseScale))
+        let newEnlargement = min(5.0, max(0.5, targetScale / baseScale))
         config.updateSetting("slideshow2_enlargement", value: newEnlargement)
         config.applySettingsChange(emit: eventBus)
         status.show(String(format: "Panning zoom: %.1fx (fit width)", newEnlargement))

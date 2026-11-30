@@ -1,56 +1,69 @@
 import AppKit
 import SwiftUI
 
-/// Panning slideshow (mode 2). Simplified port of `slideshow2_manager.py`.
+/// Panning slideshow (mode 2). Port of `slideshow2_manager.py` spline panning.
 struct Slideshow2View: View {
     @Environment(AppState.self) private var appState
 
     @State private var slideIndex = 0
     @State private var loadedImage: NSImage?
-    @State private var panOffset = CGSize.zero
-    @State private var panTarget = CGSize.zero
-    @State private var timer: Timer?
+    @State private var layoutMetrics: Slideshow2LayoutMetrics?
+    @State private var labelPosition = CGPoint.zero
+    @State private var splinePath: Slideshow2SplinePath?
+    @State private var pathDistance: CGFloat = 0
+    @State private var animationTimer: Timer?
 
     var body: some View {
         let images = slideshowImages()
         let enlargement = max(1.0, appState.config.double(forKey: "slideshow2_enlargement", default: 1.2))
+        let highQuality = appState.config.bool(forKey: "slideshow2_high_quality_scaling", default: false)
 
         GeometryReader { geometry in
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 Color.black.ignoresSafeArea()
 
-                if let loadedImage {
+                if let loadedImage, let metrics = layoutMetrics {
                     Image(nsImage: loadedImage)
                         .resizable()
-                        .scaledToFill()
-                        .scaleEffect(enlargement)
-                        .offset(panOffset)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
+                        .interpolation(highQuality ? .high : .medium)
+                        .frame(width: metrics.enlargedWidth, height: metrics.enlargedHeight, alignment: .topLeading)
+                        .offset(x: labelPosition.x, y: labelPosition.y)
                 } else {
                     Text("No images to show")
                         .foregroundStyle(.white.opacity(0.7))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            .clipped()
             .onAppear {
                 slideIndex = appState.fileData.currentIndex
                 if appState.slideshow2ViewportSize != geometry.size {
                     appState.slideshow2ViewportSize = geometry.size
                 }
-                loadSlide(images: images, viewport: geometry.size)
-                startPanTimer(images: images)
+                loadSlide(images: images, viewport: geometry.size, enlargement: enlargement)
+                startPanAnimation()
             }
             .onChange(of: geometry.size) { _, newSize in
                 if appState.slideshow2ViewportSize != newSize {
                     appState.slideshow2ViewportSize = newSize
                 }
+                rebuildSplinePath(viewport: newSize, enlargement: enlargement)
             }
+            .onDisappear { stopPanAnimation() }
         }
         .onChange(of: appState.fileData.currentIndex) { _, newIndex in
             slideIndex = newIndex
-            loadSlide(images: slideshowImages(), viewport: nil)
+            let enl = max(1.0, appState.config.double(forKey: "slideshow2_enlargement", default: 1.2))
+            loadSlide(
+                images: slideshowImages(),
+                viewport: appState.slideshow2ViewportSize,
+                enlargement: enl
+            )
         }
-        .onDisappear { stopTimer() }
+        .onChange(of: enlargement) { _, newEnlargement in
+            rebuildSplinePath(viewport: appState.slideshow2ViewportSize, enlargement: newEnlargement)
+        }
         .onExitCommand { exitSlideshow() }
         .focusable()
     }
@@ -66,15 +79,16 @@ struct Slideshow2View: View {
     }
 
     @MainActor
-    private func panInterval() -> TimeInterval {
-        let speed = appState.config.int(forKey: "slideshow2_speed", default: 8)
-        return max(2.0, Double(speed))
+    private func panSpeedPixelsPerSecond() -> CGFloat {
+        CGFloat(appState.config.int(forKey: "slideshow2_speed", default: 8))
     }
 
     @MainActor
-    private func loadSlide(images: [String], viewport: CGSize?) {
+    private func loadSlide(images: [String], viewport: CGSize, enlargement: CGFloat) {
         guard !images.isEmpty else {
             loadedImage = nil
+            layoutMetrics = nil
+            splinePath = nil
             return
         }
         let clamped = max(0, min(slideIndex, images.count - 1))
@@ -84,39 +98,91 @@ struct Slideshow2View: View {
         appState.fileData.setCurrentIndex(clamped)
         appState.fileData.setCurrentImagePath(path)
 
-        let w = viewport?.width ?? 800
-        let h = viewport?.height ?? 600
-        panOffset = CGSize(width: -w * 0.1, height: -h * 0.1)
-        panTarget = CGSize(width: w * 0.1, height: h * 0.1)
-        withAnimation(.linear(duration: panInterval())) {
-            panOffset = panTarget
-        }
+        rebuildSplinePath(viewport: viewport, enlargement: enlargement)
     }
 
     @MainActor
-    private func advance(images: [String]) {
-        guard images.count > 1 else { return }
-        slideIndex = (slideIndex + 1) % images.count
-        loadSlide(images: images, viewport: nil)
+    private func rebuildSplinePath(viewport: CGSize, enlargement: CGFloat, continuationScroll: CGPoint? = nil) {
+        guard let loadedImage else {
+            layoutMetrics = nil
+            splinePath = nil
+            return
+        }
+        let path = Slideshow2SplinePath.make(
+            imageSize: loadedImage.size,
+            viewport: viewport,
+            enlargement: enlargement,
+            continuationScroll: continuationScroll
+        )
+        splinePath = path
+        layoutMetrics = path?.layoutMetrics
+        pathDistance = 0
+        applyLabelPositionForCurrentDistance()
     }
 
     @MainActor
-    private func startPanTimer(images: [String]) {
-        stopTimer()
-        guard images.count >= 1 else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: panInterval(), repeats: true) { _ in
-            Task { @MainActor in advance(images: images) }
-        }
+    private func appendNextSplineSegment() {
+        guard let loadedImage, let currentPath = splinePath else { return }
+        let enlargement = max(1.0, appState.config.double(forKey: "slideshow2_enlargement", default: 1.2))
+        let path = Slideshow2SplinePath.make(
+            imageSize: loadedImage.size,
+            viewport: appState.slideshow2ViewportSize,
+            enlargement: enlargement,
+            continuationScroll: currentPath.scrollAtEnd
+        )
+        splinePath = path
+        layoutMetrics = path?.layoutMetrics
     }
 
-    private func stopTimer() {
-        timer?.invalidate()
-        timer = nil
+    @MainActor
+    private func applyLabelPositionForCurrentDistance() {
+        guard let splinePath, layoutMetrics != nil else {
+            labelPosition = .zero
+            return
+        }
+        labelPosition = splinePath.labelOrigin(atDistance: pathDistance)
+    }
+
+    @MainActor
+    private func startPanAnimation() {
+        stopPanAnimation()
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { _ in
+            Task { @MainActor in tickPanAnimation() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+    }
+
+    @MainActor
+    private func stopPanAnimation() {
+        animationTimer?.invalidate()
+        animationTimer = nil
+    }
+
+    @MainActor
+    private func tickPanAnimation() {
+        guard let initial = splinePath, initial.totalLength > 0 else { return }
+
+        let pxPerFrame = panSpeedPixelsPerSecond() / 60.0
+        pathDistance += pxPerFrame
+
+        var active = initial
+        while pathDistance >= active.totalLength {
+            pathDistance -= active.totalLength
+            appendNextSplineSegment()
+            guard let next = splinePath, next.totalLength > 0 else {
+                pathDistance = 0
+                return
+            }
+            active = next
+        }
+
+        labelPosition = active.labelOrigin(atDistance: pathDistance)
     }
 
     @MainActor
     private func exitSlideshow() {
-        stopTimer()
+        stopPanAnimation()
         appState.fileData.setViewMode(.thumbnail)
     }
 }
