@@ -26,6 +26,8 @@ struct ImageGenLoraPicker: View {
     @State private var draftSelected: Set<String> = []
     @State private var draftSingleID = "none"
     @State private var draftScales: [String: Double] = [:]
+    /// LoRA rows for the open popup; order is fixed at open (checked first, then A–Z).
+    @State private var popupDisplayChoices: [LoRAChoice] = []
     @State private var summaryText = "None"
     @State private var editTarget: ImageGenLoraEditTarget?
 
@@ -100,6 +102,7 @@ struct ImageGenLoraPicker: View {
     private var popupSummaryPicker: some View {
         ImageGenSummaryComboButton(title: summaryText) {
             syncDraftFromCurrentValues()
+            rebuildPopupDisplayOrder()
             loraPopupCommitted = true
             showLoraPopup = true
         }
@@ -121,7 +124,7 @@ struct ImageGenLoraPicker: View {
                     .padding(.top, 8)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(popupChoices) { choice in
+                        ForEach(popupListChoices) { choice in
                             loraPopupRow(choice: choice)
                         }
                     }
@@ -238,12 +241,37 @@ struct ImageGenLoraPicker: View {
         return list
     }
 
+    private var popupListChoices: [LoRAChoice] {
+        showLoraPopup && !popupDisplayChoices.isEmpty ? popupDisplayChoices : popupChoices
+    }
+
     private var popupMaxHeight: CGFloat {
         let rowHeight: CGFloat = 28
         let headerHeight: CGFloat = 22
         let padding: CGFloat = 16
-        let visibleRows = min(popupChoices.count, 10)
+        let visibleRows = min(popupListChoices.count, 10)
         return headerHeight + CGFloat(visibleRows) * rowHeight + padding
+    }
+
+    /// Alphabetical base list; selected rows first when any are active at popup open.
+    private func rebuildPopupDisplayOrder() {
+        let base = popupChoices
+        let hasChecked: Bool = if choices.stackMode {
+            !draftSelected.isEmpty
+        } else {
+            draftSingleID != "none" && !draftSingleID.isEmpty
+        }
+        guard hasChecked else {
+            popupDisplayChoices = base
+            return
+        }
+        if choices.stackMode {
+            popupDisplayChoices = base.filter { draftSelected.contains($0.presetID) }
+                + base.filter { !draftSelected.contains($0.presetID) }
+        } else {
+            popupDisplayChoices = base.filter { $0.presetID == draftSingleID }
+                + base.filter { $0.presetID != draftSingleID }
+        }
     }
 
     private func rowIsSelected(_ presetID: String) -> Bool {
