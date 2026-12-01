@@ -4,6 +4,8 @@ import Foundation
 final class FluxPromptLMStudioService {
     private let caption = LmStudioCaptionService.shared
     private var activeTask: Task<Void, Never>?
+    /// When a new stream starts, older async completions must not clear state or fire callbacks.
+    private var streamSessionID: UUID?
 
     func probe(config: AppConfig) async -> Bool {
         await caption.probeServicesIfNeeded(config: config)
@@ -12,6 +14,7 @@ final class FluxPromptLMStudioService {
     func cancel() {
         activeTask?.cancel()
         activeTask = nil
+        streamSessionID = nil
     }
 
     func streamRefinement(
@@ -67,15 +70,32 @@ final class FluxPromptLMStudioService {
         onFinished: @escaping @MainActor (Result<String, Error>) -> Void
     ) {
         cancel()
-        activeTask = Task {
+        let sessionID = UUID()
+        streamSessionID = sessionID
+        let guardedChunk: @MainActor (String) -> Void = { [self] chunk in
+            guard streamSessionID == sessionID else { return }
+            onChunk(chunk)
+        }
+        let guardedRestarted: (@MainActor () -> Void)? = onRejectionRestarted.map { handler in
+            { [self] in
+                guard streamSessionID == sessionID else { return }
+                handler()
+            }
+        }
+        let task = Task { @MainActor in
+            defer {
+                if self.streamSessionID == sessionID {
+                    self.activeTask = nil
+                }
+            }
             do {
                 let final: String
                 if rejectedPhraseRetry {
                     let outcome = try await ChatRejectedPhraseStreamRetry.runWithRejectionRetry(
                         config: config,
                         logLabel: "job-ai",
-                        onChunk: onChunk,
-                        onRestarted: onRejectionRestarted,
+                        onChunk: guardedChunk,
+                        onRestarted: guardedRestarted,
                         streamOnce: { [self] emit in
                             _ = try await caption.streamChatCompletion(
                                 systemPrompt: systemPrompt,
@@ -86,6 +106,7 @@ final class FluxPromptLMStudioService {
                             )
                         }
                     )
+                    guard self.streamSessionID == sessionID else { return }
                     let text = LmStudioCaptionService.finalizeChatResponse(outcome.accumulated)
                     guard !text.isEmpty else {
                         throw LmStudioCaptionService.CaptionError.runtime(
@@ -100,16 +121,17 @@ final class FluxPromptLMStudioService {
                         userPrompt: userPrompt,
                         imagePaths: imagePaths,
                         config: config,
-                        onChunk: onChunk
+                        onChunk: guardedChunk
                     )
                 }
+                guard self.streamSessionID == sessionID else { return }
                 guard !Task.isCancelled else {
                     onFinished(.failure(LmStudioCaptionService.CaptionError.cancelled))
-                    activeTask = nil
                     return
                 }
                 onFinished(.success(final))
             } catch {
+                guard self.streamSessionID == sessionID else { return }
                 if error is CancellationError
                     || (error as? LmStudioCaptionService.CaptionError) == .cancelled {
                     onFinished(.failure(LmStudioCaptionService.CaptionError.cancelled))
@@ -117,7 +139,7 @@ final class FluxPromptLMStudioService {
                     onFinished(.failure(error))
                 }
             }
-            activeTask = nil
         }
+        activeTask = task
     }
 }

@@ -1,10 +1,44 @@
 import Foundation
 
 /// LM Studio flux-prompt tasks (port of `ModelTasksController.start_flux_prompt_job`).
+/// Abstraction for LM Studio flux streams (production service or test doubles).
+@MainActor
+protocol FluxPromptStreamClient: AnyObject {
+    func probe(config: AppConfig) async -> Bool
+    func cancel()
+    func streamRefinement(
+        systemPrompt: String,
+        userPrompt: String,
+        imagePaths: [String],
+        config: AppConfig,
+        onChunk: @escaping @MainActor (String) -> Void,
+        onFinished: @escaping @MainActor (Result<String, Error>) -> Void
+    )
+    func streamJobRefinement(
+        systemPrompt: String,
+        userPrompt: String,
+        imagePaths: [String],
+        config: AppConfig,
+        onRejectionRestarted: @escaping @MainActor () -> Void,
+        onChunk: @escaping @MainActor (String) -> Void,
+        onFinished: @escaping @MainActor (Result<String, Error>) -> Void
+    )
+}
+
+extension FluxPromptLMStudioService: FluxPromptStreamClient {}
+
 @MainActor
 final class FluxPromptModelTasks {
-    private let service = FluxPromptLMStudioService()
+    private let streaming: FluxPromptStreamClient
     private weak var config: AppConfig?
+
+    init(streaming: FluxPromptStreamClient) {
+        self.streaming = streaming
+    }
+
+    convenience init() {
+        self.init(streaming: FluxPromptLMStudioService())
+    }
 
     private(set) var isReady = false
     private(set) var isBusy = false
@@ -30,12 +64,12 @@ final class FluxPromptModelTasks {
 
     func probe(config: AppConfig) async {
         bind(config: config)
-        isReady = await service.probe(config: config)
+        isReady = await streaming.probe(config: config)
     }
 
     func cancel() {
         guard isBusy else { return }
-        service.cancel()
+        streaming.cancel()
         let kind = activeKind
         let jobID = activeJobID
         finishJob(kind: kind, jobID: jobID, success: false, error: "Cancelled")
@@ -75,27 +109,30 @@ final class FluxPromptModelTasks {
         isBusy = true
         lastError = ""
 
-        service.streamRefinement(
+        streaming.streamRefinement(
             systemPrompt: system,
             userPrompt: userText,
             imagePaths: paths,
             config: config,
             onChunk: { [weak self] chunk in
-                self?.onFluxPromptChunk?(chunk)
+                guard let self, self.activeJobID == jobID else { return }
+                self.onFluxPromptChunk?(chunk)
             },
             onFinished: { [weak self] result in
                 guard let self else { return }
                 switch result {
                 case .success(let text):
-                    onFluxPromptReady?(text)
-                    finishJob(kind: "flux_prompt", jobID: jobID, success: true, error: "")
+                    guard self.activeJobID == jobID else { return }
+                    self.onFluxPromptReady?(text)
+                    self.finishJob(kind: "flux_prompt", jobID: jobID, success: true, error: "")
                 case .failure(let error):
                     let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
                     if message == "Cancelled" {
-                        finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: "Cancelled")
+                        self.finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: "Cancelled")
                     } else {
-                        lastError = message
-                        finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: message)
+                        guard self.activeJobID == jobID else { return }
+                        self.lastError = message
+                        self.finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: message)
                     }
                 }
             }
@@ -135,30 +172,34 @@ final class FluxPromptModelTasks {
         isBusy = true
         lastError = ""
 
-        service.streamJobRefinement(
+        streaming.streamJobRefinement(
             systemPrompt: system,
             userPrompt: userText,
             imagePaths: paths,
             config: config,
             onRejectionRestarted: { [weak self] in
-                self?.onFluxPromptRejectionRestarted?()
+                guard let self, self.activeJobID == jobID else { return }
+                self.onFluxPromptRejectionRestarted?()
             },
             onChunk: { [weak self] chunk in
-                self?.onFluxPromptChunk?(chunk)
+                guard let self, self.activeJobID == jobID else { return }
+                self.onFluxPromptChunk?(chunk)
             },
             onFinished: { [weak self] result in
                 guard let self else { return }
                 switch result {
                 case .success(let text):
-                    onFluxPromptReady?(text)
-                    finishJob(kind: "flux_prompt", jobID: jobID, success: true, error: "")
+                    guard self.activeJobID == jobID else { return }
+                    self.onFluxPromptReady?(text)
+                    self.finishJob(kind: "flux_prompt", jobID: jobID, success: true, error: "")
                 case .failure(let error):
                     let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
                     if message == "Cancelled" {
-                        finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: "Cancelled")
+                        self.finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: "Cancelled")
                     } else {
-                        lastError = message
-                        finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: message)
+                        guard self.activeJobID == jobID else { return }
+                        self.lastError = message
+                        self.finishJob(kind: "flux_prompt", jobID: jobID, success: false, error: message)
                     }
                 }
             }
@@ -167,6 +208,7 @@ final class FluxPromptModelTasks {
     }
 
     private func finishJob(kind: String, jobID: String, success: Bool, error: String) {
+        guard jobID == activeJobID else { return }
         isBusy = false
         activeKind = ""
         activeJobID = ""
