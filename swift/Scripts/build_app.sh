@@ -8,12 +8,12 @@
 #   ./Scripts/build_app.sh -o ~/Desktop/Prowser.app
 #   ./Scripts/build_app.sh --debug
 #   ./Scripts/build_app.sh --dmg
-#   ./Scripts/build_app.sh --dmg /tmp/prowser-swift-<version>.dmg
+#   ./Scripts/build_app.sh --dmg /tmp/Prowser-swift.dmg
 #     (--dmg bumps patch version, regenerates prowser.php, builds DMG; needs Finder + SetFile)
 #   ./Scripts/build_app.sh --dmg --version 0.9.100
 #     (--version sets x.y.zzz in Info.plist instead of bumping the patch)
 #   ./Scripts/build_app.sh --dmg --upload
-#     (also scp DMG as prowser-swift-X.Y.Z.dmg + prowser-swift-latest.dmg and prowser.php)
+#     (also scp DMG as prowser-swift-X.Y.Z.dmg + Prowser-swift.dmg and prowser.php)
 #   ./Scripts/build_app.sh --nerb          # embed -p /tmp/nerb (PROWSER_PROFILE)
 #   ./Scripts/build_app.sh --reg           # default opener for jpg/jpeg/png/webp
 #   ./Scripts/build_app.sh --skip-dlib     # skip Vendor/dlib-install (face stub only)
@@ -38,7 +38,7 @@ BUILD_BENCH=0
 SKIP_DLIB=0
 CREATE_DMG=0
 DMG_OUTPUT_USER_SET=0
-DMG_OUTPUT="/tmp/prowser-swift-${APP_VERSION}.dmg"
+DMG_OUTPUT="/tmp/Prowser-swift.dmg"
 UPLOAD_SWIFT=0
 NERB_PROFILE=0
 NERB_PROFILE_PATH="/tmp/nerb"
@@ -107,10 +107,10 @@ upload_swift_release() {
 
     echo "Uploading release $version to $remote ..."
     scp "$dmg_path" "${remote}/prowser-swift-${version}.dmg"
-    scp "$dmg_path" "${remote}/prowser-swift-latest.dmg"
+    scp "$dmg_path" "${remote}/Prowser-swift.dmg"
     scp "$php_path" "${remote}/prowser.php"
     echo "  prowser-swift-${version}.dmg"
-    echo "  prowser-swift-latest.dmg"
+    echo "  Prowser-swift.dmg"
     echo "  prowser.php"
 }
 
@@ -370,9 +370,9 @@ Options:
   --skip-build            Package existing .build artifacts (no swift build)
   --bench                 Also build FaceDetectBench CLI (not packaged in .app)
   --skip-dlib             Do not build Vendor/dlib-install (face recognition stub only)
-  --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; default DMG: /tmp/prowser-swift-<version>.dmg)
+  --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; default DMG: /tmp/Prowser-swift.dmg)
   --version X.Y.ZZZ       Set CFBundleShortVersionString (x.y.zzz); with --dmg, skips auto patch bump
-  --upload                Implies --dmg; scp DMG (versioned + latest) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
+  --upload                Implies --dmg; scp DMG (versioned + Prowser-swift.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
   --reg                   Register this .app as the default opener for jpg, jpeg, png, webp
   --fda                   After build: reset TCC + open FDA Settings (no clipboard/dialog)
   --install PATH          Copy signed .app to PATH (e.g. /Applications/swift-prowser.app) for a stable FDA target
@@ -474,7 +474,7 @@ if [[ "$CREATE_DMG" -eq 1 ]]; then
         echo "Release version: $APP_VERSION"
     fi
     if [[ "$DMG_OUTPUT_USER_SET" -eq 0 ]]; then
-        DMG_OUTPUT="/tmp/prowser-swift-${APP_VERSION}.dmg"
+        DMG_OUTPUT="/tmp/Prowser-swift.dmg"
     fi
     python3 "$SCRIPT_DIR/adapt_prowser_php_for_swift.py"
 fi

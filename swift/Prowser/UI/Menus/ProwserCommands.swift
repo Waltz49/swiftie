@@ -997,6 +997,14 @@ struct ProwserToolsCommands: Commands {
         }
     }
 
+    private var removePixelmatorMarkersEnabled: Bool {
+        MainActor.assumeIsolated {
+            _ = appState.menuCommandsRevision
+            let mode = appState.fileData.currentViewMode
+            return mode == .thumbnail || (mode == .browse && appState.fileData.currentImagePath != nil)
+        }
+    }
+
     var body: some Commands {
         CommandMenu("Tools") {
             Group {
@@ -1116,6 +1124,11 @@ struct ProwserToolsCommands: Commands {
                     Button("Documentation screencaps") {
                         Task { @MainActor in appState.runDocumentationScreencaps() }
                     }
+
+                    Button("Remove Pixelmator markers") {
+                        Task { @MainActor in appState.exifOperations.removePixelmatorMarkersForSelection() }
+                    }
+                    .disabled(!removePixelmatorMarkersEnabled)
 
                     Divider()
 

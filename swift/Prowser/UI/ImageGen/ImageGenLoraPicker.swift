@@ -15,6 +15,7 @@ struct ImageGenLoraPicker: View {
     @Environment(AppState.self) private var appState
     @Environment(\.imageGenControlsInSplitPane) private var inSplitPane
     let pluginID: String
+    let modelKey: String?
     @Binding var values: [String: Any]
     @Binding var selectionDetailLine: String
     var onValuesChanged: (() -> Void)?
@@ -26,6 +27,7 @@ struct ImageGenLoraPicker: View {
     @State private var draftSingleID = "none"
     @State private var draftScales: [String: Double] = [:]
     @State private var summaryText = "None"
+    @State private var editTarget: ImageGenLoraEditTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: ImageGenInlineFieldLayout.blockSpacing) {
@@ -89,6 +91,10 @@ struct ImageGenLoraPicker: View {
         .onReceive(NotificationCenter.default.publisher(for: .prowserLoraCatalogChanged)) { _ in
             Task { await refresh() }
         }
+        .sheet(item: $editTarget) { target in
+            LoRAImportSheet(mode: .edit(loraID: target.loraID), modelKey: target.modelKey)
+                .onDisappear { Task { await refresh() } }
+        }
     }
 
     private var popupSummaryPicker: some View {
@@ -137,6 +143,8 @@ struct ImageGenLoraPicker: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(width: Self.weightColumnWidth, alignment: .trailing)
+            Color.clear
+                .frame(width: ImageGenChrome.fieldButtonSize, height: 1)
             Color.clear
                 .frame(width: ImageGenChrome.fieldButtonSize, height: 1)
         }
@@ -191,6 +199,25 @@ struct ImageGenLoraPicker: View {
             )
                 .frame(width: Self.weightColumnWidth)
                 .disabled(!isActive || presetID == "none")
+            Group {
+                if isActive, presetID != "none", let modelKey, !modelKey.isEmpty {
+                    AppAssetIconButton(
+                        normalName: "gear",
+                        hoverName: "gear_hover",
+                        fileExtension: "svg",
+                        size: ImageGenChrome.fieldButtonSize,
+                        iconSize: ImageGenChrome.gearIconSize,
+                        tooltip: "Edit LoRA…",
+                        action: {
+                            showLoraPopup = false
+                            editTarget = ImageGenLoraEditTarget(loraID: presetID, modelKey: modelKey)
+                        }
+                    )
+                } else {
+                    Color.clear
+                        .frame(width: ImageGenChrome.fieldButtonSize, height: ImageGenChrome.fieldButtonSize)
+                }
+            }
             ImageGenFieldResetButton(
                 isActive: isWeightResetActive(presetID: presetID, isActive: isActive),
                 tooltip: "Reset weight to catalog best guess",
@@ -533,4 +560,10 @@ struct ImageGenLoraPicker: View {
         if text.last == "." { text.removeLast() }
         return text
     }
+}
+
+private struct ImageGenLoraEditTarget: Identifiable {
+    let loraID: String
+    let modelKey: String
+    var id: String { "\(modelKey)\u{0}\(loraID)" }
 }

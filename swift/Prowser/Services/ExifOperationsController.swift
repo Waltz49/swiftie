@@ -267,6 +267,76 @@ final class ExifOperationsController {
         }
     }
 
+    /// Tools ▸ Debug ▸ Remove Pixelmator markers.
+    func removePixelmatorMarkersForSelection() {
+        guard let appState else { return }
+        let mode = appState.fileData.currentViewMode
+        guard mode == .thumbnail || mode == .browse else {
+            appState.status.show("This feature is only available in browse or thumbnail mode")
+            return
+        }
+
+        let selected = SelectionService.selectedFilesOrCurrent(appState: appState)
+        guard !selected.isEmpty else {
+            appState.status.show(mode == .browse ? "No image selected" : "No files selected")
+            return
+        }
+
+        let targets = selected.compactMap { path -> (String, PixelmatorExifMarkerService.Markers)? in
+            guard let markers = PixelmatorExifMarkerService.markers(for: path) else { return nil }
+            return (path, markers)
+        }
+        guard !targets.isEmpty else {
+            StyledMessageDialog.showInformation(
+                title: "Remove Pixelmator Markers",
+                message: "No selected files qualify (need Software containing Pixelmator, or Orientation: Normal with no other shown EXIF metadata)"
+            )
+            return
+        }
+
+        let count = targets.count
+        appState.exifBatchConfirmation = ExifBatchConfirmationState(
+            title: "Remove Pixelmator Markers",
+            infoText: "The following \(count) \(Self.fileWord(count)) will be updated:",
+            warningText: "WARNING: Pixelmator EXIF markers (Orientation and/or Software) will be PERMANENTLY REMOVED from \(count) \(Self.fileWord(count)).\n\nThis action CANNOT be undone. User comments and all other EXIF metadata on these files will be preserved.",
+            rows: targets.map { path, markers in
+                ExifBatchRow(
+                    id: path,
+                    path: path,
+                    filename: (path as NSString).lastPathComponent,
+                    detailLines: markers.labels
+                )
+            },
+            confirmLabel: "Remove",
+            onConfirm: { [weak appState] in
+                guard let appState else { return }
+                var succeeded: [String] = []
+                var errors = 0
+                for (path, _) in targets {
+                    do {
+                        if try PixelmatorExifMarkerService.removeMarkers(from: path) {
+                            succeeded.append(path)
+                            appState.notifyFileMetadataChanged(path: path)
+                        } else {
+                            errors += 1
+                        }
+                    } catch {
+                        errors += 1
+                    }
+                }
+
+                if !succeeded.isEmpty {
+                    let result = errors > 0
+                        ? "Removed Pixelmator markers from \(succeeded.count) \(Self.fileWord(succeeded.count)), \(errors) error(s)"
+                        : "Successfully removed Pixelmator markers from \(succeeded.count) \(Self.fileWord(succeeded.count))"
+                    appState.status.show(result)
+                } else {
+                    appState.status.show("Failed to remove Pixelmator markers from \(errors) \(Self.fileWord(errors))")
+                }
+            }
+        )
+    }
+
     func editUserCommentForCurrent() {
         appState?.beginEditUserComment()
     }
@@ -289,6 +359,10 @@ final class ExifOperationsController {
         let expanded = (path as NSString).standardizingPath
         if expanded.count <= 72 { return expanded }
         return "…" + String(expanded.suffix(68))
+    }
+
+    private static func fileWord(_ count: Int) -> String {
+        count == 1 ? "file" : "files"
     }
 
     private static let displayFormatter: DateFormatter = {

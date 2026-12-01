@@ -37,6 +37,7 @@ struct ImageGenLoraSection: View {
                     .frame(height: 28)
                 ImageGenLoraPicker(
                     pluginID: pluginID,
+                    modelKey: loraModelKeyForPlugin(),
                     values: $values,
                     selectionDetailLine: $loraSelectionDetail,
                     onValuesChanged: onValuesChanged

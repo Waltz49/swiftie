@@ -13,7 +13,9 @@ SOURCE = Path("/Users/douglasnadel/dev/testchat/image_browser/prowser.php")
 DEST = ROOT / "prowser.php"
 INFO_PLIST = ROOT / "swift" / "Prowser" / "Resources" / "Info.plist"
 
-SWIFT_DMG_LATEST = "prowser-swift-latest.dmg"
+SWIFT_DMG_LATEST = "Prowser-swift.dmg"
+SWIFT_GITHUB_URL = "https://github.com/Waltz49/swiftie"
+PYTHON_GITHUB_URL = "https://github.com/Waltz49/Prowser"
 
 
 def read_app_version() -> str:
@@ -523,6 +525,7 @@ def main() -> None:
         count=1,
         flags=re.S,
     )
+    text = text.replace(PYTHON_GITHUB_URL, SWIFT_GITHUB_URL)
 
     text = text.replace("$seo_python_version", "$seo_app_version")
     text = text.replace("'name' => $is_swift ? 'Prowser (Swift)' : 'Prowser (Python)'", "'name' => 'Prowser'")
@@ -602,9 +605,9 @@ def main() -> None:
         flags=re.S,
     )
 
-    download_note = '''        <p class="download-note">
+    download_note = f'''        <p class="download-note">
             Source code is included in the disk image. Project home:
-            <a href="https://github.com/Waltz49/swiftie" target="_blank" rel="noopener noreferrer">swiftie on GitHub</a>.
+            <a href="{SWIFT_GITHUB_URL}" target="_blank" rel="noopener noreferrer">swiftie on GitHub</a>.
         </p>'''
     text = re.sub(
         r"<p class=\"download-note\">.*?</p>\s*<p> Questions",
@@ -855,13 +858,18 @@ def main() -> None:
         'id="menu-sim-heading">Quick Look - Screenshots</h2>',
         ".features-card .features-scroll",
         "maxPx -= 38",
-        "$swift_dmg_basename = 'prowser-swift-latest.dmg'",
+        "$swift_dmg_basename = 'Prowser-swift.dmg'",
+        f"$seo_github_url = '{SWIFT_GITHUB_URL}'",
     )
     missing = [frag for frag in required_fragments if frag not in text]
     if missing:
         raise SystemExit(
             "Generated prowser.php is missing Swift-site transforms "
             f"(update adapt_prowser_php_for_swift.py): {missing!r}"
+        )
+    if PYTHON_GITHUB_URL in text:
+        raise SystemExit(
+            f"Generated prowser.php still links to the Python project: {PYTHON_GITHUB_URL}"
         )
 
     DEST.write_text(text, encoding="utf-8")
