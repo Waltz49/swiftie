@@ -88,7 +88,8 @@ final class MenuRefreshState {
     }
 
     func refreshDeleteExifDate(appState: AppState) {
-        guard appState.fileData.currentViewMode == .thumbnail, !appState.specificFilesActive else {
+        let mode = appState.fileData.currentViewMode
+        guard mode == .thumbnail || mode == .browse, !appState.specificFilesActive else {
             deleteExifDateEnabled = false
             deleteExifDateTitle = "Delete EXIF Date from File…"
             return

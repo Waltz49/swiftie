@@ -63,10 +63,10 @@ struct MetadataCacheSnapshot: Sendable {
 
     private func validatedEntry(for path: String) -> Entry? {
         guard let cached = entriesBacking[path] else { return nil }
-        guard let diskMtime = MetadataCacheService.readDiskSnapshot(path: path)?.mtime else {
+        guard let disk = MetadataCacheService.readDiskSnapshot(path: path) else {
             return nil
         }
-        guard abs(cached.mtime - diskMtime) < 0.001 else { return nil }
+        guard abs(cached.mtime - disk.mtime) < 0.001, cached.size == disk.size else { return nil }
         return cached
     }
 }

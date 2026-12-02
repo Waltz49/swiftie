@@ -115,17 +115,8 @@ enum ExifService {
         let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
 
-        let dateCandidates = [
-            exif[kCGImagePropertyExifDateTimeOriginal] as? String,
-            exif[kCGImagePropertyExifDateTimeDigitized] as? String,
-            exif[exifDateTimeKey] as? String,
-            tiff[kCGImagePropertyTIFFDateTime] as? String,
-        ]
-        for candidate in dateCandidates {
-            if let candidate, let formatted = InformationFormatting.formatExifDateString(candidate) {
-                record.exifDate = formatted
-                break
-            }
+        if let captureDate = exifTimestamp(path: path) {
+            record.exifDate = InformationFormatting.formatFileDate(captureDate)
         }
 
         let make = (tiff[kCGImagePropertyTIFFMake] as? String)?.trimmingCharacters(in: .whitespaces)
@@ -330,6 +321,16 @@ enum ExifService {
     }
 
     static func exifTimestamp(path: String) -> Date? {
+        if let fromImageIO = exifTimestampFromImageIO(path: path) {
+            return fromImageIO
+        }
+        guard let embedded = embeddedExifTIFF(path: path),
+              let raw = ExifEmbeddedTIFFEditor.exifDateTimeString(fromEmbeddedTIFF: embedded)
+        else { return nil }
+        return exifDateFormatter.date(from: raw)
+    }
+
+    private static func exifTimestampFromImageIO(path: String) -> Date? {
         let url = URL(fileURLWithPath: path)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
@@ -347,6 +348,56 @@ enum ExifService {
             if let candidate, let date = exifDateFormatter.date(from: candidate) {
                 return date
             }
+        }
+        return nil
+    }
+
+    private static func embeddedExifTIFF(path: String) -> Data? {
+        guard let fileData = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        if detectedRasterExtension(path: path) == "webp" {
+            return WebPImageWriter.extractExifChunk(from: fileData)
+        }
+        if let tiff = tiffFromPNGExif(fileData) ?? tiffFromJPEGExif(fileData) {
+            return tiff
+        }
+        return nil
+    }
+
+    private static func tiffFromPNGExif(_ data: Data) -> Data? {
+        guard data.count >= 8, data.prefix(8) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else {
+            return nil
+        }
+        var offset = 8
+        while offset + 12 <= data.count {
+            let length = Int(data[offset]) << 24 | Int(data[offset + 1]) << 16 | Int(data[offset + 2]) << 8 | Int(data[offset + 3])
+            let type = data[offset + 4..<offset + 8]
+            let chunkEnd = offset + 12 + length
+            guard chunkEnd <= data.count else { break }
+            if type == Data("eXIf".utf8) {
+                return Data(data[offset + 8..<chunkEnd])
+            }
+            offset = chunkEnd
+        }
+        return nil
+    }
+
+    private static func tiffFromJPEGExif(_ data: Data) -> Data? {
+        guard data.count >= 2, data[0] == 0xFF, data[1] == 0xD8 else { return nil }
+        var index = 2
+        while index + 4 <= data.count {
+            guard data[index] == 0xFF else { break }
+            let marker = data[index + 1]
+            if marker == 0xD9 { break }
+            let length = Int(data[index + 2]) << 8 | Int(data[index + 3])
+            guard length >= 2, index + 2 + length <= data.count else { break }
+            if marker == 0xE1, length >= 8 {
+                let payloadStart = index + 4
+                let header = data[payloadStart..<payloadStart + 6]
+                if header == Data("Exif\0\0".utf8) {
+                    return Data(data[(payloadStart + 6)..<(index + 2 + length)])
+                }
+            }
+            index += 2 + length
         }
         return nil
     }
@@ -558,22 +609,18 @@ enum ExifService {
         let attrs = try FileManager.default.attributesOfItem(atPath: path)
         let mtime = attrs[.modificationDate] as? Date
 
+        if url.pathExtension.lowercased() == "webp" {
+            try deleteExifDateInWebP(url: url, mtime: mtime)
+            return
+        }
+
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let uti = CGImageSourceGetType(source),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw ExifError.readFailed
         }
         var properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]) ?? [:]
-        if var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
-            exif.removeValue(forKey: kCGImagePropertyExifDateTimeOriginal)
-            exif.removeValue(forKey: kCGImagePropertyExifDateTimeDigitized)
-            exif.removeValue(forKey: exifDateTimeKey)
-            properties[kCGImagePropertyExifDictionary] = exif.isEmpty ? nil : exif
-        }
-        if var tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-            tiff.removeValue(forKey: kCGImagePropertyTIFFDateTime)
-            properties[kCGImagePropertyTIFFDictionary] = tiff.isEmpty ? nil : tiff
-        }
+        removeExifDateFields(from: &properties)
 
         let tempURL = url.deletingLastPathComponent()
             .appendingPathComponent(".prowser-exif-\(UUID().uuidString)")
@@ -586,6 +633,58 @@ enum ExifService {
         _ = try FileManager.default.replaceItemAt(url, withItemAt: tempURL)
         if let mtime {
             try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: path)
+        }
+    }
+
+    private static func deleteExifDateInWebP(url: URL, mtime: Date?) throws {
+        let path = url.path
+        let fileData = try Data(contentsOf: url)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            throw ExifError.readFailed
+        }
+        var properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]) ?? [:]
+        removeExifDateFields(from: &properties)
+
+        let exifRemaining = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let hasExifTags = exifRemaining.map { !$0.isEmpty } ?? false
+        let hasGPS = properties[kCGImagePropertyGPSDictionary] != nil
+        let hadImageIODate = exifTimestampFromImageIO(path: path) != nil
+
+        var output: Data
+        if !hasExifTags && !hasGPS {
+            if WebPImageWriter.extractExifChunk(from: fileData) != nil {
+                output = try WebPImageWriter.dataWithoutExifChunk(webpData: fileData)
+            } else if WebPImageWriter.extractXMPChunk(from: fileData) != nil {
+                output = try WebPImageWriter.dataWithoutXMPChunk(webpData: fileData)
+            } else {
+                throw ExifError.noExifDate
+            }
+        } else {
+            let exifTiff = try exifTiffBytes(fromImageProperties: properties)
+            output = try WebPImageWriter.dataWithReplacedExifChunk(webpData: fileData, exifTiff: exifTiff)
+        }
+
+        if hadImageIODate, WebPImageWriter.extractXMPChunk(from: output) != nil {
+            output = try WebPImageWriter.dataWithoutXMPChunk(webpData: output)
+        }
+
+        let tempURL = url.deletingLastPathComponent()
+            .appendingPathComponent(".prowser-exif-\(UUID().uuidString)")
+            .appendingPathExtension(url.pathExtension)
+        try output.write(to: tempURL, options: .atomic)
+        try replaceWrittenFile(at: url, with: tempURL, mtime: mtime, atime: nil)
+    }
+
+    private static func removeExifDateFields(from properties: inout [CFString: Any]) {
+        if var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            exif.removeValue(forKey: kCGImagePropertyExifDateTimeOriginal)
+            exif.removeValue(forKey: kCGImagePropertyExifDateTimeDigitized)
+            exif.removeValue(forKey: exifDateTimeKey)
+            properties[kCGImagePropertyExifDictionary] = exif.isEmpty ? nil : exif
+        }
+        if var tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff.removeValue(forKey: kCGImagePropertyTIFFDateTime)
+            properties[kCGImagePropertyTIFFDictionary] = tiff.isEmpty ? nil : tiff
         }
     }
 

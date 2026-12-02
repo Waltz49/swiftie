@@ -701,11 +701,23 @@ private struct TrashViewCopyMenuButton: View {
 private struct DeleteExifDateMenuButton: View {
     @Bindable var appState: AppState
 
+    private var pathsWithExifDate: [String] {
+        let mode = appState.fileData.currentViewMode
+        guard mode == .thumbnail || mode == .browse, !appState.specificFilesActive else { return [] }
+        return SelectionService.selectedFilesOrCurrent(appState: appState)
+            .filter { ExifService.exifTimestamp(path: $0) != nil }
+    }
+
     var body: some View {
-        Button(appState.menuRefresh.deleteExifDateTitle) {
+        let _ = appState.menuCommandsRevision
+        let _ = appState.fileData.currentImagePath
+        let _ = appState.fileData.currentViewMode
+        let _ = appState.specificFilesActive
+        let targets = pathsWithExifDate
+        Button(targets.count > 1 ? "Delete EXIF Dates from Files…" : "Delete EXIF Date from File…") {
             appState.deleteExifDateFromSelection()
         }
-        .disabled(!appState.menuRefresh.deleteExifDateEnabled)
+        .disabled(targets.isEmpty)
     }
 }
 

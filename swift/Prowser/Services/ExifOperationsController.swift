@@ -178,8 +178,9 @@ final class ExifOperationsController {
 
     func deleteExifDateFromSelection() {
         guard let appState else { return }
-        guard appState.fileData.currentViewMode == .thumbnail else {
-            appState.status.show("This feature is only available in thumbnail mode")
+        let mode = appState.fileData.currentViewMode
+        guard mode == .thumbnail || mode == .browse else {
+            appState.status.show("This feature is only available in browse or thumbnail mode")
             return
         }
         guard !appState.specificFilesActive else {
@@ -231,7 +232,9 @@ final class ExifOperationsController {
                 for path in targets {
                     do {
                         try ExifService.deleteExifDate(path: path)
-                        appState.metadataCache.invalidate(path: path)
+                        appState.metadataCache.refreshFromDisk(path: path)
+                        appState.metadataCache.saveIfNeeded()
+                        appState.eventBus.emit(.fileMetadataChanged, payload: .string(path))
                         changed += 1
                     } catch {
                         continue

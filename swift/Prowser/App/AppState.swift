@@ -543,6 +543,9 @@ final class AppState {
             if !self.isFileTreeHighlightSyncSuspended {
                 self.syncFileTreeToActiveImage()
             }
+            self.menuRefresh.refreshDeleteExifDate(appState: self)
+            self.menuRefresh.refreshSelectionSensitiveToolsMenu(appState: self)
+            self.bumpMenuCommandsRevision()
         }
         _ = eventBus.subscribe(.viewModeChanged) { [weak self] _ in
             guard let self else { return }

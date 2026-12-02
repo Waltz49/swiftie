@@ -103,6 +103,21 @@ final class MetadataCacheService {
         dirty = true
     }
 
+    /// Re-read mtime/size and EXIF timestamp from disk (after in-place metadata edits that preserve mtime).
+    func refreshFromDisk(path: String) {
+        guard let mtime = readMtime(for: path), let size = readSize(for: path) else { return }
+        let props = loadImageIOProps(path: path)
+        cache[path] = Entry(
+            mtime: mtime,
+            size: size,
+            pixelWidth: props?.width ?? 0,
+            pixelHeight: props?.height ?? 0,
+            exifTimestamp: props?.exifTimestamp
+        )
+        diskSnapshots[path] = (mtime, size)
+        dirty = true
+    }
+
     /// Cached entry without disk validation (pre-rename capture; Python `get_metadata_sync(old_path)`).
     func rawEntry(for path: String) -> Entry? {
         cache[path]
@@ -154,14 +169,22 @@ final class MetadataCacheService {
     }
 
     func applyDiskSnapshot(path: String, mtime: TimeInterval, size: Int64) {
+        let priorSize = diskSnapshots[path]?.size
         diskSnapshots[path] = (mtime, size)
+        let sizeChanged = priorSize != nil && priorSize != size
         if let existing = cache[path] {
+            let exifTs: Int?
+            if sizeChanged {
+                exifTs = ExifService.exifTimestamp(path: path).map { Int($0.timeIntervalSince1970) }
+            } else {
+                exifTs = existing.exifTimestamp
+            }
             cache[path] = Entry(
                 mtime: mtime,
                 size: size,
                 pixelWidth: existing.pixelWidth,
                 pixelHeight: existing.pixelHeight,
-                exifTimestamp: existing.exifTimestamp
+                exifTimestamp: exifTs
             )
         } else {
             cache[path] = Entry(
@@ -287,7 +310,8 @@ final class MetadataCacheService {
             width = rawWidth
             height = rawHeight
         }
-        return (width, height, exifTimestamp(from: props))
+        let exifTs = ExifService.exifTimestamp(path: path).map { Int($0.timeIntervalSince1970) }
+        return (width, height, exifTs)
     }
 
     private func imageIOInt(_ value: Any?) -> Int? {
@@ -300,23 +324,4 @@ final class MetadataCacheService {
         return nil
     }
 
-    private func exifTimestamp(from props: [CFString: Any]) -> Int? {
-        guard let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] else {
-            return nil
-        }
-        let keys = [
-            kCGImagePropertyExifDateTimeOriginal,
-            kCGImagePropertyExifDateTimeDigitized,
-        ]
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        for key in keys {
-            if let raw = exif[key] as? String,
-               let date = formatter.date(from: raw) {
-                return Int(date.timeIntervalSince1970)
-            }
-        }
-        return nil
-    }
 }
