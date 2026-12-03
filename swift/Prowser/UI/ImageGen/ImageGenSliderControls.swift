@@ -44,6 +44,8 @@ struct ImageGenDimSliderRow: View {
     let maxValue: Int
     let step: Int
     var resetDefault: Any? = nil
+    /// When false, reset is hidden/disabled but ``ImageGenChrome.fieldButtonSize`` spacing is kept.
+    var showsFieldReset: Bool = true
     var compactTrack: Bool = false
     var inlineLabel: Bool = false
     var inlineLabelWidth: CGFloat = 44
@@ -81,23 +83,28 @@ struct ImageGenDimSliderRow: View {
             )
             .frame(width: valueControlWidth)
             if includesReset {
-                let trashIcons = ImageGenChrome.fieldResetTrashIcons(
-                    fieldKey: key,
-                    compactTrack: compactTrack
-                )
-                ImageGenFieldResetButton(
-                    isActive: !ImageGenFieldResetLogic.matchesDefault(
-                        current: values[key],
-                        resetDefault: resetDefault,
-                        kind: "int_slider"
-                    ),
-                    normalName: trashIcons.normalName,
-                    hoverName: trashIcons.hoverName,
-                    fileExtension: trashIcons.normalExtension,
-                    hoverFileExtension: trashIcons.hoverExtension,
-                    tooltip: "Reset to default",
-                    action: resetToDefault
-                )
+                if showsFieldReset {
+                    let trashIcons = ImageGenChrome.fieldResetTrashIcons(
+                        fieldKey: key,
+                        compactTrack: compactTrack
+                    )
+                    ImageGenFieldResetButton(
+                        isActive: !ImageGenFieldResetLogic.matchesDefault(
+                            current: values[key],
+                            resetDefault: resetDefault,
+                            kind: "int_slider"
+                        ),
+                        normalName: trashIcons.normalName,
+                        hoverName: trashIcons.hoverName,
+                        fileExtension: trashIcons.normalExtension,
+                        hoverFileExtension: trashIcons.hoverExtension,
+                        tooltip: "Reset to default",
+                        action: resetToDefault
+                    )
+                } else {
+                    Color.clear
+                        .frame(width: ImageGenChrome.fieldButtonSize, height: ImageGenChrome.fieldButtonSize)
+                }
             }
         }
     }

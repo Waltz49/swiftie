@@ -17,6 +17,8 @@ enum ImageGenInlineFieldLayout {
     static let customSizeDimLabelSize: CGFloat = 12
     /// Unified dialog content inside the Custom Size outlined group.
     static let unifiedCustomSizeContentLeadingPadding: CGFloat = 20
+    /// Width/height trash reset in unified Custom Size (spacing kept via ``ImageGenDimSliderRow/showsFieldReset``).
+    static let unifiedCustomSizeShowsDimResetButtons = false
     static let infoLineFontSize: CGFloat = 11
     static let defaultLabelTexts = ["Model", "LoRAs"]
 
