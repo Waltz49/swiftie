@@ -4837,14 +4837,15 @@ final class ImageGenController {
         doc = stepPendingDoc ?? doc
         stepPendingDoc = JobStepQueue.prependPendingStep(doc: doc, step: running)
         stepRunning = nil
-        JobStepPersistence.saveActiveRunning(nil, config: config)
+        if !queuePersistSuppressed {
+            JobStepPersistence.saveActiveRunning(nil, config: config)
+        }
     }
 
     private func persistJobQueueForExit() {
         if exitQueuePersisted { return }
-        if stepRunning != nil, !quitAfterCurrentWorker {
-            prependRunningStepToPending()
-        }
+        // Keep an interrupted copy in the running document. Startup restores that exact
+        // step and launches it again, including when it is the job's final copy.
         syncChainStateToPendingDoc()
         let docs = JobStepQueue.activeJobStepDocsForPersist(
             jobID: activeJobID ?? "",
