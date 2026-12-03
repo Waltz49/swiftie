@@ -10,7 +10,14 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
     }
 
     var numberOverlayVisible = false {
-        didSet { needsDisplay = true }
+        didSet {
+            if numberOverlayVisible {
+                loadBrowseOverlayGenerationLines()
+            } else {
+                overlayMetadataTask?.cancel()
+            }
+            needsDisplay = true
+        }
     }
 
     var overlayIndex = 0
@@ -44,6 +51,8 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
     }
     private var themeColors = ThemeColors.dark
     private var loadTask: Task<Void, Never>?
+    private var overlayMetadataTask: Task<Void, Never>?
+    private var browseOverlayGenerationLines: [String] = []
     private var emptyStateMessage = "No image selected"
     /// Manual zoom active (Python `browse_zoom_pinned`).
     private var zoomPinned = false
@@ -387,6 +396,11 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
 
     private func loadImage() {
         loadTask?.cancel()
+        overlayMetadataTask?.cancel()
+        browseOverlayGenerationLines = []
+        if numberOverlayVisible {
+            loadBrowseOverlayGenerationLines()
+        }
         guard let imagePath else {
             sourceImage = nil
             pendingPreservedView = nil
@@ -578,6 +592,20 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
         return "\(width) x \(height)"
     }
 
+    private func loadBrowseOverlayGenerationLines() {
+        overlayMetadataTask?.cancel()
+        browseOverlayGenerationLines = []
+        guard let path = imagePath else { return }
+        overlayMetadataTask = Task { @MainActor [weak self] in
+            let lines = await Task.detached(priority: .userInitiated) {
+                ExifCommentData.read(from: path)?.browseOverlayGenerationLines ?? []
+            }.value
+            guard !Task.isCancelled, self?.imagePath == path else { return }
+            self?.browseOverlayGenerationLines = lines
+            self?.needsDisplay = true
+        }
+    }
+
     private func impactFont(size: CGFloat) -> NSFont {
         NSFont(name: "Impact", size: size) ?? NSFont.boldSystemFont(ofSize: size)
     }
@@ -602,21 +630,39 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
         // Below main line (Python QLabel stack; Qt `size_y = y + main_text_height - 20` overlaps in practice).
         topY += mainHeight + Self.browseOverlaySizeGap
 
+        let detailFontSize = max(20, floor(Self.browseOverlayBaseFontSize * 0.25))
+        let detailFont = impactFont(size: detailFontSize)
         if let sizeText = browseOverlaySizeText() {
             // Size line scales from the 196pt base so basename mode is not stuck at 12pt.
-            let sizeFontSize = max(20, floor(Self.browseOverlayBaseFontSize * 0.25))
-            let sizeFont = impactFont(size: sizeFontSize)
-            drawBrowseOverlayLine(
+            let sizeHeight = drawBrowseOverlayLine(
                 sizeText,
-                font: sizeFont,
+                font: detailFont,
                 topY: topY,
                 contentWidth: contentWidth,
                 in: rect
             )
+            topY += sizeHeight + Self.browseOverlayDetailGap
+        }
+
+        for line in browseOverlayGenerationLines {
+            if line.isEmpty {
+                topY += detailFontSize * Self.browseOverlayBlankLineScale
+                continue
+            }
+            let lineHeight = drawBrowseOverlayLine(
+                line,
+                font: detailFont,
+                topY: topY,
+                contentWidth: contentWidth,
+                in: rect
+            )
+            topY += lineHeight
         }
     }
 
     private static let browseOverlaySizeGap: CGFloat = 10
+    private static let browseOverlayDetailGap: CGFloat = 6
+    private static let browseOverlayBlankLineScale: CGFloat = 0.55
 
     @discardableResult
     private func drawBrowseOverlayLine(

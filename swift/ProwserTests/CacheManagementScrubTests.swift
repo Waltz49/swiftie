@@ -1,8 +1,8 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class CacheManagementScrubTests: XCTestCase {
+    @MainActor
     func testScrubTargetUsesManualCellSizeWhenSet() {
         let config = ProwserTestSupport.ephemeralAppConfig()
         config.updateSetting("manual_thumbnail_size", value: true)
@@ -10,6 +10,7 @@ final class CacheManagementScrubTests: XCTestCase {
         XCTAssertEqual(CacheManagementService.scrubTargetThumbnailPixelSize(config: config), 200)
     }
 
+    @MainActor
     func testScrubTargetUsesMinimumWhenNotManual() {
         let config = ProwserTestSupport.ephemeralAppConfig()
         config.updateSetting("manual_thumbnail_size", value: false)
@@ -20,6 +21,7 @@ final class CacheManagementScrubTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testScrubRemovesWrongSizeAndKeepsTarget() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("scrub-test-\(UUID().uuidString)", isDirectory: true)
@@ -47,6 +49,7 @@ final class CacheManagementScrubTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: root.appendingPathComponent("\(orphanKey)_200.jpg").path))
     }
 
+    @MainActor
     func testCacheTotalsSeparatesSearchModelsFromImageRecFeatures() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("ir-cache-\(UUID().uuidString)", isDirectory: true)

@@ -1,18 +1,20 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class QueuePersistenceCoalescerTests: XCTestCase {
     private var writeCount = 0
     private var config: AppConfig!
 
     override func setUp() {
         super.setUp()
-        writeCount = 0
-        QueuePersistenceCoalescer.resetSaveInvocationCountForTesting()
-        config = ProwserTestSupport.ephemeralAppConfig()
+        MainActor.assumeIsolated {
+            writeCount = 0
+            QueuePersistenceCoalescer.resetSaveInvocationCountForTesting()
+            config = ProwserTestSupport.ephemeralAppConfig()
+        }
     }
 
+    @MainActor
     func testMultipleSchedulesCoalesceToOneWrite() async {
         let coalescer = QueuePersistenceCoalescer { [self] _, _ in
             writeCount += 1
@@ -26,6 +28,7 @@ final class QueuePersistenceCoalescerTests: XCTestCase {
         XCTAssertEqual(QueuePersistenceCoalescer.saveInvocationCountForTesting, 1)
     }
 
+    @MainActor
     func testFlushNowBypassesDebounce() {
         let coalescer = QueuePersistenceCoalescer { [self] _, _ in
             writeCount += 1
@@ -36,6 +39,7 @@ final class QueuePersistenceCoalescerTests: XCTestCase {
         XCTAssertEqual(writeCount, 1)
     }
 
+    @MainActor
     func testSuppressBlocksScheduleAndFlush() {
         let coalescer = QueuePersistenceCoalescer { [self] _, _ in
             writeCount += 1

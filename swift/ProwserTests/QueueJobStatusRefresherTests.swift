@@ -1,14 +1,16 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class QueueJobStatusRefresherTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        QueueJobStatusRefresher.resetTestingCounters()
-        QueueJobStatusRefresher.clearAllFingerprints()
+        MainActor.assumeIsolated {
+            QueueJobStatusRefresher.resetTestingCounters()
+            QueueJobStatusRefresher.clearAllFingerprints()
+        }
     }
 
+    @MainActor
     func testSkipRebuildWhenFingerprintMatches() {
         let jobID = "job-a"
         let values: [String: Any] = ["prompt": "hello", "steps": 4]
@@ -30,6 +32,7 @@ final class QueueJobStatusRefresherTests: XCTestCase {
         XCTAssertEqual(QueueJobStatusRefresher.buildSkippedBecauseFingerprintCountForTesting, 1)
     }
 
+    @MainActor
     func testRebuildWhenValuesChange() {
         let jobID = "job-b"
         let values: [String: Any] = ["prompt": "a"]

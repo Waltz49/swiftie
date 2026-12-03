@@ -58,8 +58,8 @@ private final class DeferredFluxPromptStreamClient: FluxPromptStreamClient {
     }
 }
 
-@MainActor
 final class FluxPromptStaleStreamTests: XCTestCase {
+    @MainActor
     func testStaleRunCompletionDoesNotClearLaterRun() throws {
         let stream = DeferredFluxPromptStreamClient()
         let tasks = FluxPromptModelTasks(streaming: stream)

@@ -36,6 +36,37 @@ struct ExifCommentData {
         rawText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Compact image-generation details shown below the browse-mode size overlay.
+    var browseOverlayGenerationLines: [String] {
+        guard mflux != nil || Self.hasImageModelSection(trimmedText) else { return [] }
+
+        var modelLines: [String] = []
+        if let model = generation["model"] as? String, !model.isEmpty {
+            modelLines.append(model)
+        }
+        if let steps = generation["steps"] as? Int {
+            var line = "S: \(steps)"
+            if let quantization = generation["quantization"] as? Int {
+                line += " Q: \(quantization)"
+            }
+            modelLines.append(line)
+        }
+
+        var runLines: [String] = []
+        if let seed = generation["seed"] as? Int {
+            runLines.append("Seed: \(seed)")
+        }
+        if let elapsed = generation["elapsed"] as? String, !elapsed.isEmpty {
+            runLines.append(elapsed)
+        }
+
+        let leadingModelSpacing = generation["model"] == nil ? [] : [""]
+        if !modelLines.isEmpty, !runLines.isEmpty {
+            return leadingModelSpacing + modelLines + [""] + runLines
+        }
+        return leadingModelSpacing + modelLines + runLines
+    }
+
     // MARK: - Read / write
 
     /// Parsed comment for sidebar, list, progressive EXIF, reference graph, etc.
@@ -203,6 +234,21 @@ struct ExifCommentData {
         if let modelName = parseExifModelName(trimmed, mfluxMeta: mfluxMeta) {
             out["model"] = ImageGenExifCommentFormatting.presentedModelName(modelName)
         }
+        if let mfluxMeta {
+            if let seed = integerValue(mfluxMeta["seed"]) {
+                out["seed"] = seed
+            }
+            if let steps = integerValue(mfluxMeta["steps"]) {
+                out["steps"] = steps
+            }
+            if let quantization = integerValue(mfluxMeta["quantize"]) {
+                out["quantization"] = quantization
+            }
+            if let elapsed = doubleValue(mfluxMeta["generation_time_seconds"])
+                ?? doubleValue(mfluxMeta["generation_time"]) {
+                out["elapsed"] = ImageGenExifCommentFormatting.formatElapsedHMS(elapsed)
+            }
+        }
 
         var inModelBlock = false
         let intPattern = try? NSRegularExpression(
@@ -215,6 +261,10 @@ struct ExifCommentData {
         )
         let loraPattern = try? NSRegularExpression(
             pattern: #"^\s*LoRA\s*:\s*(.+?)\s*$"#,
+            options: [.caseInsensitive]
+        )
+        let elapsedPattern = try? NSRegularExpression(
+            pattern: #"^\s*Elapsed\s*:\s*(.+?)\s*$"#,
             options: [.caseInsensitive]
         )
         let stepsSuffixPattern = try? NSRegularExpression(pattern: #"\[(\d+)\]\s*$"#)
@@ -258,6 +308,15 @@ struct ExifCommentData {
                 continue
             }
 
+            if let match = elapsedPattern?.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
+               let valueRange = Range(match.range(at: 1), in: stripped) {
+                let elapsed = String(stripped[valueRange]).trimmingCharacters(in: .whitespaces)
+                if !elapsed.isEmpty {
+                    out["elapsed"] = elapsed
+                }
+                continue
+            }
+
             if let match = loraPattern?.firstMatch(in: stripped, range: NSRange(stripped.startIndex..., in: stripped)),
                let valueRange = Range(match.range(at: 1), in: stripped) {
                 let name = String(stripped[valueRange]).trimmingCharacters(in: .whitespaces)
@@ -277,6 +336,24 @@ struct ExifCommentData {
             }
         }
         return out
+    }
+
+    private static func integerValue(_ raw: Any?) -> Int? {
+        if let value = raw as? Int { return value }
+        if let value = raw as? NSNumber { return value.intValue }
+        if let value = raw as? String {
+            return Int(value.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    private static func doubleValue(_ raw: Any?) -> Double? {
+        if let value = raw as? Double { return value }
+        if let value = raw as? NSNumber { return value.doubleValue }
+        if let value = raw as? String {
+            return Double(value.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
     }
 
     private static func parseExifModelName(_ fullComment: String, mfluxMeta: [String: Any]?) -> String? {

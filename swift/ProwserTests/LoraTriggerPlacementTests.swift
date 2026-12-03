@@ -1,28 +1,32 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class LoraTriggerPlacementTests: XCTestCase {
     private var config: AppConfig?
 
     override func tearDown() {
-        config = nil
-        LoraTriggerPlacement.bind(config: nil)
+        MainActor.assumeIsolated {
+            config = nil
+            LoraTriggerPlacement.bind(config: nil)
+        }
         super.tearDown()
     }
 
+    @MainActor
     func testDefaultPlacesMissingTriggersBeforeUserPrompt() {
         bind(position: .before)
         let formatted = format(prompt: "a portrait", triggers: ["ohwx"])
         XCTAssertEqual(formatted, "ohwx\na portrait")
     }
 
+    @MainActor
     func testAfterPlacesMissingTriggersBelowUserPrompt() {
         bind(position: .after)
         let formatted = format(prompt: "a portrait", triggers: ["ohwx"])
         XCTAssertEqual(formatted, "a portrait\nohwx")
     }
 
+    @MainActor
     func testLegacyBoolAfterMigratesFromConfig() {
         let config = ProwserTestSupport.ephemeralAppConfig()
         config.setValue(false, forKey: "imagegen_lora_trigger_before_user_prompt")
@@ -32,6 +36,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         XCTAssertEqual(LoraTriggerPlacement.from(config: config).position, .after)
     }
 
+    @MainActor
     func testApplyForRunUsesPlacementWhenSendingPrompt() {
         bind(position: .after)
         var values = jobValues(prompt: "a portrait", triggers: ["ohwx"])
@@ -39,6 +44,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         XCTAssertEqual(values["prompt"] as? String, "a portrait\nohwx")
     }
 
+    @MainActor
     func testJobCardPromptShowsTriggerAfterUserPrompt() {
         bind(position: .after)
         let result = QueueJobStatusBuilder.build(
@@ -52,6 +58,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         XCTAssertTrue(prompt?.contains("ohwx") == true, prompt ?? "")
     }
 
+    @MainActor
     func testJobCardPromptShowsTriggerBeforeUserPrompt() {
         bind(position: .before)
         let result = QueueJobStatusBuilder.build(
@@ -64,6 +71,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         XCTAssertTrue(prompt?.hasPrefix("ohwx") == true, prompt ?? "")
     }
 
+    @MainActor
     private func bind(position: LoraTriggerPlacement.Position) {
         let config = ProwserTestSupport.ephemeralAppConfig()
         let value = position == .after ? LoraTriggerPlacement.afterValue : LoraTriggerPlacement.beforeValue
@@ -72,6 +80,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         LoraTriggerPlacement.bind(config: config)
     }
 
+    @MainActor
     private func format(prompt: String, triggers: [String]) -> String {
         ImageGenLoraTriggerPromptGuard.augmentPromptWithMissingLoraTriggers(
             prompt: prompt,
@@ -79,6 +88,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         )
     }
 
+    @MainActor
     private func jobValues(prompt: String, triggers: [String]) -> [String: Any] {
         [
             "prompt": prompt,
@@ -87,6 +97,7 @@ final class LoraTriggerPlacementTests: XCTestCase {
         ]
     }
 
+    @MainActor
     private func promptValue(_ view: QueueJobStatusView) -> String? {
         for row in view.rows {
             if case .prompt(_, let value) = row { return value }

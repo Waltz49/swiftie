@@ -1,8 +1,8 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class ManualDirectoryRefreshTests: XCTestCase {
+    @MainActor
     func testLightRefreshAllowedWhenListingMatchesDisk() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("manual-refresh-\(UUID().uuidString)", isDirectory: true)
@@ -25,6 +25,7 @@ final class ManualDirectoryRefreshTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testLightRefreshRejectedWhenDiskHasNewFile() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("manual-refresh-\(UUID().uuidString)", isDirectory: true)
@@ -50,6 +51,7 @@ final class ManualDirectoryRefreshTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testLightRefreshRejectedWhenDisplayedHasMissingFile() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("manual-refresh-\(UUID().uuidString)", isDirectory: true)
@@ -71,6 +73,7 @@ final class ManualDirectoryRefreshTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testLightRefreshRejectedWhenOrphanedDeletedPlaceholder() {
         let missing = "/tmp/prowser-does-not-exist-\(UUID().uuidString).jpg"
         XCTAssertFalse(

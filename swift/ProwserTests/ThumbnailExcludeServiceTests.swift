@@ -1,8 +1,8 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class ThumbnailExcludeServiceTests: XCTestCase {
+    @MainActor
     func testPathMatchesExcludeRuleIsCaseInsensitive() {
         let imagePath = "/Volumes/Photos/Vacation/IMG_0001.jpg"
         XCTAssertTrue(ThumbnailExcludeService.pathMatchesExcludeRule(fullPath: imagePath, rule: "vacation"))
@@ -10,6 +10,7 @@ final class ThumbnailExcludeServiceTests: XCTestCase {
         XCTAssertFalse(ThumbnailExcludeService.pathMatchesExcludeRule(fullPath: imagePath, rule: "winter"))
     }
 
+    @MainActor
     func testPathMatchesExcludeRuleHonorsSpacesInDirectoryNames() {
         let imagePath = "/Users/me/Pictures/My Holiday Album/photo.jpg"
         XCTAssertTrue(
@@ -23,6 +24,7 @@ final class ThumbnailExcludeServiceTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testPathMatchesExcludeRuleExpandsTildeInRule() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let imagePath = "\(home)/Downloads/Set A/one.jpg"

@@ -1,8 +1,8 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class FluxPromptJobTests: XCTestCase {
+    @MainActor
     func testSyncJobCheckboxClearsWhenJobHasNoAIMeta() {
         let context = ImageGenFluxPromptSubmitContext()
         context.jobCheckbox = true
@@ -10,6 +10,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertFalse(context.jobCheckbox)
     }
 
+    @MainActor
     func testPrepareRunValuesStripsAIWhenSectionCollapsedAndJobAIOff() {
         let context = ImageGenFluxPromptSubmitContext()
         context.lmStudioMounted = true
@@ -32,6 +33,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertFalse(JobStepQueue.hasFluxPromptAIJob(values))
     }
 
+    @MainActor
     func testPrepareRunValuesAttachesAIWhenJobCheckboxOnSectionCollapsed() {
         let context = ImageGenFluxPromptSubmitContext()
         context.lmStudioMounted = true
@@ -51,6 +53,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertTrue(JobStepQueue.hasFluxPromptAIJob(values))
     }
 
+    @MainActor
     func testSyncNextCopyPreservesSystemPrompt() {
         var values: [String: Any] = [
             JobStepQueue.fluxPromptAIJobKey: [
@@ -70,6 +73,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertEqual(meta["pass_image"] as? Bool, false)
     }
 
+    @MainActor
     func testPrepareRunValuesFailsWhenJobCheckboxOnButAttachFails() {
         let context = ImageGenFluxPromptSubmitContext()
         context.lmStudioMounted = true
@@ -93,6 +97,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertFalse(JobStepQueue.hasFluxPromptAIJob(values))
     }
 
+    @MainActor
     func testSyncJobCheckboxOnWhenJobHasAIMeta() {
         let context = ImageGenFluxPromptSubmitContext()
         context.jobCheckbox = false
@@ -107,6 +112,7 @@ final class FluxPromptJobTests: XCTestCase {
         XCTAssertTrue(context.jobCheckbox)
     }
 
+    @MainActor
     func testPrepareRunValuesAttachesAIWhenSectionExpandedAndCheckboxOn() {
         let context = ImageGenFluxPromptSubmitContext()
         context.lmStudioMounted = true

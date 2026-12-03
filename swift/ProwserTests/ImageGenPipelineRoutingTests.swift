@@ -1,14 +1,15 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class ImageGenPipelineRoutingTests: XCTestCase {
+    @MainActor
     private func config(withBackend backend: String) -> AppConfig {
         let config = ProwserTestSupport.ephemeralAppConfig()
         config.updateSetting("imagegen_execution_backend", value: backend)
         return config
     }
 
+    @MainActor
     func testDiffusersPipelinesUseOptimizedWorkerByDefault() {
         for pipeline in ImageGenPipelineRouting.diffusersPipelineIDs {
             XCTAssertFalse(MfluxCLIPipeline.isSupported(pipelineID: pipeline), pipeline)
@@ -24,6 +25,7 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testMfluxPipelinesUseOptimizedWorkerByDefault() {
         let mflux: [String] = [
             "flux_schnell_mflux_play",
@@ -54,6 +56,7 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testMfluxCLIPipelinesWhenBackendIsCLI() {
         let config = config(withBackend: "mflux_cli")
         let cli: [String] = [
@@ -86,11 +89,13 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testExecutionBackendFromConfig() {
         XCTAssertEqual(ImageGenExecutionBackend.from(config: config(withBackend: "optimized")), .optimized)
         XCTAssertEqual(ImageGenExecutionBackend.from(config: config(withBackend: "mflux_cli")), .mfluxCLI)
     }
 
+    @MainActor
     func testFillCLIReceivesPreparedImageDimensions() throws {
         let args = try MfluxCLIPipeline.buildArguments(payload: [
             "pipeline_id": "mflux_fill_infill",
@@ -105,6 +110,7 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         XCTAssertEqual(args[args.firstIndex(of: "--height")! + 1], "256")
     }
 
+    @MainActor
     func testAvailableMfluxCLIsDoNotReceiveUnsupportedNoBakeLoraFlag() throws {
         // Klein edit resolves sources via ``resolveSourceImagePaths``, which drops missing files.
         let fm = FileManager.default
@@ -167,6 +173,7 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         XCTAssertFalse(kleinEditArgs.contains("--image-path"))
     }
 
+    @MainActor
     func testSceneWorksUsesOptimizedWorker() {
         let repo = ImageGenSceneWorksKlein.repoID
         XCTAssertTrue(
@@ -181,10 +188,12 @@ final class ImageGenPipelineRoutingTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testRealisticVisionPipelineIsSD15Python() {
         XCTAssertTrue(ImageGenPipelineRouting.diffusersPipelineIDs.contains("sd15_diffusers"))
     }
 
+    @MainActor
     func testZImageCLIIncludesModelForFilipstrandOnly() throws {
         let base: [String: Any] = [
             "pipeline_id": "mflux_z_image_turbo",

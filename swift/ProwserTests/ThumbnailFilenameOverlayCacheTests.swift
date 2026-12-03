@@ -1,8 +1,8 @@
 import XCTest
 @testable import Prowser
 
-@MainActor
 final class ThumbnailFilenameOverlayCacheTests: XCTestCase {
+    @MainActor
     func testOverlayCacheAvoidsRepeatCompute() {
         let cache = ThumbnailFilenameOverlayCache()
         cache.clear()

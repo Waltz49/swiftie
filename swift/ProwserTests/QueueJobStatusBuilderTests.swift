@@ -2,8 +2,8 @@ import XCTest
 import AppKit
 @testable import Prowser
 
-@MainActor
 final class QueueJobStatusBuilderTests: XCTestCase {
+    @MainActor
     func testFluxDevPluginJobCardShowsDevModel() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "flux_sldr_nsfw_v2_lora",
@@ -23,6 +23,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertFalse(fp.contains("Schnell"), fp)
     }
 
+    @MainActor
     func testStaleHFModelIDInValuesShowsPluginModelOnJobCard() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "flux_sldr_nsfw_v2_lora",
@@ -41,6 +42,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertFalse(fp.contains("Schnell"), fp)
     }
 
+    @MainActor
     func testContinuousSeriesCopiesLineShowsContinuous() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "realistic_vision_v4_sd15",
@@ -54,6 +56,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertFalse(fp.contains("51 images"))
     }
 
+    @MainActor
     func testRealisticVisionShowsModelSizeSteps() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "realistic_vision_v4_sd15",
@@ -75,6 +78,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertTrue(fp.contains(":test"))
     }
 
+    @MainActor
     func testQueuedFluxAIJobShowsGenerationParamsNotStageRow() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "flux_schnell_mflux",
@@ -95,6 +99,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertFalse(fp.contains("lv:Stage:"))
     }
 
+    @MainActor
     func testActiveAIStageShowsStageRow() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "flux_schnell_mflux",
@@ -114,6 +119,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertTrue(fp.contains("AI prompt refinement"))
     }
 
+    @MainActor
     func testUnavailablePlugin() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "unknown_plugin",
@@ -130,6 +136,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         }))
     }
 
+    @MainActor
     func testMultiLoraJobCardUsesSeparateRowsNotPlusJoin() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "realistic_vision_v4_sd15",
@@ -149,6 +156,7 @@ final class QueueJobStatusBuilderTests: XCTestCase {
         XCTAssertFalse(fp.contains(" + "), fp)
     }
 
+    @MainActor
     func testKleinEditJobCardSizeMatchesSourceNotSliderDefaults() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("queue-status-\(UUID().uuidString)", isDirectory: true)

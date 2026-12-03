@@ -151,6 +151,44 @@ final class ImageGenPromptTextEncodingTests: XCTestCase {
         XCTAssertTrue(ExifCommentData.hasImageModelSection(comment))
     }
 
+    func testBrowseOverlayGenerationLinesUseProwserCommentValues() {
+        let comment = ImageGenExifCommentFormatting.formatImageExifPrompt(
+            modelName: "FLUX.1 Schnell",
+            promptText: "cat",
+            elapsedSeconds: 65,
+            seed: 42,
+            steps: 9,
+            quantization: 4
+        )
+        XCTAssertEqual(
+            ExifCommentData(text: comment).browseOverlayGenerationLines,
+            ["", "FLUX.1 Schnell", "S: 9 Q: 4", "", "Seed: 42", "1:05"]
+        )
+    }
+
+    func testBrowseOverlayGenerationLinesOmitMissingValuesAndPlainComments() {
+        let comment = ImageGenExifCommentFormatting.formatImageExifPrompt(
+            modelName: "Test Model",
+            promptText: "cat",
+            steps: 7
+        )
+        XCTAssertEqual(
+            ExifCommentData(text: comment).browseOverlayGenerationLines,
+            ["", "Test Model", "S: 7"]
+        )
+        XCTAssertTrue(ExifCommentData(text: "ordinary user comment").browseOverlayGenerationLines.isEmpty)
+    }
+
+    func testBrowseOverlayGenerationLinesParseMfluxJSON() {
+        let comment = """
+        {"prompt":"cat","model":"black-forest-labs/FLUX.1-schnell","seed":12,"steps":4,"quantize":8,"generation_time_seconds":5.2}
+        """
+        XCTAssertEqual(
+            ExifCommentData(text: comment).browseOverlayGenerationLines,
+            ["", "FLUX.1 Schnell", "S: 4 Q: 8", "", "Seed: 12", "5"]
+        )
+    }
+
     func testRepairUTF8BytesMisinterpretedAsLatin1() {
         let once = String(data: Data([0x50, 0x61, 0x6e, 0x65, 0x6c, 0xc3, 0xb0, 0xc2, 0x9f, 0xc2, 0x9a, 0xc2, 0xab]), encoding: .utf8)!
         XCTAssertEqual(ImageGenPromptTextEncoding.repairUTF8BytesMisinterpretedAsLatin1(once), "Panel🚫")
