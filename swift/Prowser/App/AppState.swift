@@ -97,6 +97,9 @@ final class AppState {
     var jobsPaneLayoutSettleToken = 0
     /// Remaining layout passes that should snap the showing jobs surface to the measured height.
     var jobsSurfaceExactSnapPasses = 0
+    /// One-shot bottom edge captured before floating-panel layout changes can move the window.
+    @ObservationIgnored
+    var floatingJobsPanelResizeBottomAnchor: CGFloat?
     /// When true, skip content-driven jobs pane refits until queue size mode changes (user titlebar drag).
     var jobsPaneUserSplitterSized = false
     var progressiveRefreshTask: Task<Void, Never>?

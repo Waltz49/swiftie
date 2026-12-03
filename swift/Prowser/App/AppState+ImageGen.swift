@@ -479,6 +479,10 @@ extension AppState {
             preserveAllMultijobSavedHeight = false
         }
         if jobsQueueSizeMode == mode, !forceRefit { return }
+        captureFloatingJobsPanelResizeBottomAnchor()
+        if showFloatingJobsPanel {
+            jobsSurfaceExactSnapPasses = max(jobsSurfaceExactSnapPasses, 4)
+        }
         let wasStrip = jobsQueueSizeMode == .strip
         if jobsQueueSizeMode != mode {
             if preserveAllMultijobSavedHeight {
@@ -964,6 +968,10 @@ extension AppState {
 
     func setJobsPaneMiniOptionBracketMode(_ enabled: Bool) {
         guard jobsPaneMiniOptionBracketMode != enabled else { return }
+        captureFloatingJobsPanelResizeBottomAnchor()
+        if showFloatingJobsPanel {
+            jobsSurfaceExactSnapPasses = max(jobsSurfaceExactSnapPasses, 4)
+        }
         jobsPaneMiniOptionBracketMode = enabled
         config.updateSetting("jobs_pane_mini_option_bracket_mode", value: enabled)
         config.applySettingsChange(emit: eventBus)

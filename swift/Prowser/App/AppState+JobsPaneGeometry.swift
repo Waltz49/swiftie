@@ -103,27 +103,33 @@ extension AppState {
         let target = max(floatingJobsPanelContentHeight(), 80)
         let frame = window.frame
         var height = target
+        var bottomY = floatingJobsPanelResizeBottomAnchor ?? frame.minY
+        floatingJobsPanelResizeBottomAnchor = nil
         let margin: CGFloat = 8
         let screen = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
         if let screen {
             height = min(height, screen.height - 2 * margin)
+            bottomY = min(
+                max(bottomY, screen.minY + margin),
+                screen.maxY - margin - 80
+            )
+            height = min(height, screen.maxY - margin - bottomY)
         }
         window.minSize = NSSize(width: max(window.minSize.width, 260), height: 80)
         var newFrame = frame
+        newFrame.origin.y = bottomY
         newFrame.size.height = height
-        if let screen {
-            let maxBottom = screen.maxY - margin
-            if newFrame.maxY > maxBottom {
-                newFrame.origin.y = maxBottom - height
-            }
-            if newFrame.origin.y < screen.minY + margin {
-                newFrame.origin.y = screen.minY + margin
-                height = min(height, maxBottom - newFrame.origin.y)
-                newFrame.size.height = height
-            }
-        }
         window.setFrame(newFrame, display: true)
         return true
+    }
+
+    /// Capture before changing queue mode or chrome: SwiftUI may resize the window during layout.
+    func captureFloatingJobsPanelResizeBottomAnchor() {
+        guard showFloatingJobsPanel,
+              floatingJobsPanelResizeBottomAnchor == nil,
+              let window = SceneWindowChrome.jobsPanelWindow()
+        else { return }
+        floatingJobsPanelResizeBottomAnchor = window.frame.minY
     }
 
     func noteJobsQueuePanelMeasurement(panelHeight: CGFloat) {

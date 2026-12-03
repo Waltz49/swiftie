@@ -604,10 +604,26 @@ final class ImageGenController {
     private func syncLoraStatusLabel(pluginID: String, values: [String: Any]) -> String? {
         guard let plugin = ImageGenPluginCatalog.plugin(pluginID: pluginID),
               plugin.loraHostID != nil else { return nil }
-        return ImageGenExifCommentFormatting.loraNameForExifFromValues(
+        return localLoraStatusLabel(plugin: plugin, values: values)
+    }
+
+    private func localLoraStatusLabel(
+        plugin: ImageGenPluginDescriptor,
+        values: [String: Any]
+    ) -> String? {
+        let loraIDs = ImageGenExifCommentFormatting.effectiveLoraIDsFromValues(
             values: values,
             pipelineID: plugin.pipelineID,
             loraHostID: plugin.loraHostID
+        )
+        let loraCatalogLC = loraIDs.isEmpty
+            ? nil
+            : LoRACatalogStore(paths: config.profilePaths).load()
+        return ImageGenExifCommentFormatting.loraNameForExifFromValues(
+            values: values,
+            pipelineID: plugin.pipelineID,
+            loraHostID: plugin.loraHostID,
+            loraCatalogLC: loraCatalogLC
         )
     }
 
@@ -4277,11 +4293,7 @@ final class ImageGenController {
                 return text
             }
         }
-        return ImageGenExifCommentFormatting.loraNameForExifFromValues(
-            values: values,
-            pipelineID: plugin.pipelineID,
-            loraHostID: plugin.loraHostID
-        )
+        return localLoraStatusLabel(plugin: plugin, values: values)
     }
 
     private func resolvedLoraExifLabel(pluginID: String, values: [String: Any]) async -> String? {

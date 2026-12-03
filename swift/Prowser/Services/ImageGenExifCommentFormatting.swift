@@ -369,7 +369,8 @@ enum ImageGenExifCommentFormatting {
     static func loraNameForExifFromValues(
         values: [String: Any],
         pipelineID: String,
-        loraHostID: String?
+        loraHostID: String?,
+        loraCatalogLC: [String: Any]? = nil
     ) -> String? {
         guard loraHostID != nil else { return nil }
         let stack = effectiveLoraIDsFromValues(values: values, pipelineID: pipelineID, loraHostID: loraHostID)
@@ -377,7 +378,10 @@ enum ImageGenExifCommentFormatting {
             var labels: [String] = []
             for (index, presetID) in stack.enumerated() {
                 let scale = loraScaleForExif(values: values, presetID: presetID, index: index)
-                labels.append("\(presetID) [\(formatExifLoraWeight(scale))]")
+                let displayName = loraCatalogLC
+                    .flatMap { LoRACatalog.getEntry(loraID: presetID, lc: $0)?.displayName }
+                    ?? presetID
+                labels.append("\(displayName) [\(formatExifLoraWeight(scale))]")
             }
             if labels.count == 1 {
                 return labels[0]

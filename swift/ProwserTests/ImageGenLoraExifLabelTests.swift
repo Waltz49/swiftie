@@ -16,6 +16,37 @@ final class ImageGenLoraExifLabelTests: XCTestCase {
         XCTAssertEqual(label, "sample_lora [0.85]")
     }
 
+    func testLoraNameFromStackUsesCatalogDisplayNameWhenAvailable() {
+        let loraID = "user_sample_lora"
+        let values: [String: Any] = [
+            "mflux_lora_stack": [loraID],
+            "mflux_lora_scales_by_id": [loraID: 0.7],
+        ]
+        let catalog: [String: Any] = [
+            LoRACatalogSettings.userEntriesKey: [
+                loraID: [
+                    "host_id": "flux2_klein",
+                    "lora_id": loraID,
+                    "display_name": "Sample LoRA",
+                    "scale": 1,
+                    "best_guess": 1,
+                    "local_path": "/tmp/\(loraID).safetensors",
+                    "base_hf_model_id": LoRAHFModelIDs.flux2Klein9B,
+                    "min_steps": 1,
+                ],
+            ],
+        ]
+
+        let label = ImageGenExifCommentFormatting.loraNameForExifFromValues(
+            values: values,
+            pipelineID: "mflux_flux2_klein_create",
+            loraHostID: "flux2_klein",
+            loraCatalogLC: catalog
+        )
+
+        XCTAssertEqual(label, "Sample LoRA [0.7]")
+    }
+
     func testLoraNameFromSd15SinglePreset() {
         let values: [String: Any] = [
             "mflux_lora": "furry_lora",
