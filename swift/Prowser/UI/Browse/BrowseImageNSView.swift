@@ -637,6 +637,7 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
             let sizeHeight = drawBrowseOverlayLine(
                 sizeText,
                 font: detailFont,
+                textColor: Self.browseOverlayDetailColor,
                 topY: topY,
                 contentWidth: contentWidth,
                 in: rect
@@ -652,6 +653,7 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
             let lineHeight = drawBrowseOverlayLine(
                 line,
                 font: detailFont,
+                textColor: Self.browseOverlayDetailColor,
                 topY: topY,
                 contentWidth: contentWidth,
                 in: rect
@@ -663,11 +665,15 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
     private static let browseOverlaySizeGap: CGFloat = 10
     private static let browseOverlayDetailGap: CGFloat = 6
     private static let browseOverlayBlankLineScale: CGFloat = 0.55
+    private static let browseOverlayDetailColorHex = "#CCCCCC"
+    private static let browseOverlayDetailColor =
+        NSColor(hex: browseOverlayDetailColorHex) ?? NSColor(white: 0.8, alpha: 1)
 
     @discardableResult
     private func drawBrowseOverlayLine(
         _ text: String,
         font: NSFont,
+        textColor: NSColor = .white,
         topY: CGFloat,
         contentWidth: CGFloat,
         in rect: NSRect
@@ -675,9 +681,9 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .right
 
-        let whiteAttrs: [NSAttributedString.Key: Any] = [
+        let textAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: NSColor.white,
+            .foregroundColor: textColor,
             .paragraphStyle: paragraph,
         ]
         let blackAttrs: [NSAttributedString.Key: Any] = [
@@ -698,7 +704,7 @@ final class BrowseImageNSView: NSView, NSDraggingSource {
             dy: Self.browseOverlayShadowOffset
         )
         (text as NSString).draw(with: shadowRect, options: [.usesLineFragmentOrigin], attributes: blackAttrs)
-        (text as NSString).draw(with: lineRect, options: [.usesLineFragmentOrigin], attributes: whiteAttrs)
+        (text as NSString).draw(with: lineRect, options: [.usesLineFragmentOrigin], attributes: textAttrs)
         return lineHeight
     }
 
