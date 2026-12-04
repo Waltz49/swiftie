@@ -2428,9 +2428,6 @@ final class AppState {
 
     func toggleNumberOverlay() {
         numberOverlayVisible.toggle()
-        if fileData.currentViewMode == .browse {
-            status.show(numberOverlayVisible ? "Browse overlay: on" : "Browse overlay: off")
-        }
     }
 
     func toggleBrowseActualSize() {

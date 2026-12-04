@@ -380,12 +380,20 @@ private struct ImageGenChoiceRow: View {
             .frame(width: isQuantizationChoice ? 64 : nil)
             .frame(minWidth: isQuantizationChoice ? nil : 140)
             if spec["reset_default"] != nil {
+                let trashIcons = ImageGenChrome.fieldResetTrashIcons(
+                    fieldKey: key,
+                    compactTrack: inlineLabel
+                )
                 ImageGenFieldResetButton(
                     isActive: !ImageGenFieldResetLogic.matchesDefault(
                         current: values[key],
                         resetDefault: spec["reset_default"],
                         kind: "choice"
                     ),
+                    normalName: trashIcons.normalName,
+                    hoverName: trashIcons.hoverName,
+                    fileExtension: trashIcons.normalExtension,
+                    hoverFileExtension: trashIcons.hoverExtension,
                     tooltip: "Reset to default",
                     action: resetToDefault
                 )
