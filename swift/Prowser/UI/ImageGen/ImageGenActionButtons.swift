@@ -83,8 +83,9 @@ struct ImageGenPromptActionButtons: View {
                 )
             }
             AppAssetIconButton(
-                normalName: "trash_icon",
-                hoverName: "trash_icon_hover",
+                normalName: ImageGenChrome.fieldResetNormalName,
+                hoverName: ImageGenChrome.fieldResetHoverName,
+                fileExtension: ImageGenChrome.fieldResetFileExtension,
                 size: ImageGenChrome.promptClearButtonSize,
                 iconSize: ImageGenChrome.promptClearIconSize,
                 tooltip: "Reset to default",
@@ -115,13 +116,13 @@ struct ImageGenPromptActionButtons: View {
     }
 }
 
-/// Trash reset shown only when the field value differs from its plugin default.
+/// Reset icon shown only when the field value differs from its plugin default.
 @MainActor
 struct ImageGenFieldResetButton: View {
     let isActive: Bool
-    var normalName: String = "trash_icon"
-    var hoverName: String = "trash_icon_hover"
-    var fileExtension: String = "png"
+    var normalName: String = ImageGenChrome.fieldResetNormalName
+    var hoverName: String = ImageGenChrome.fieldResetHoverName
+    var fileExtension: String = ImageGenChrome.fieldResetFileExtension
     var hoverFileExtension: String? = nil
     let tooltip: String
     let action: () -> Void
@@ -150,6 +151,9 @@ struct ImageGenFieldResetButton: View {
 enum ImageGenChrome {
     static let fieldButtonSize: CGFloat = 26
     static let fieldResetIconSize: CGFloat = 16
+    static let fieldResetNormalName = "reset_icon"
+    static let fieldResetHoverName = "reset_icon_hover"
+    static let fieldResetFileExtension = "webp"
 
     struct FieldResetTrashIcons {
         var normalName: String
@@ -171,10 +175,10 @@ enum ImageGenChrome {
             )
         }
         return FieldResetTrashIcons(
-            normalName: "trash_icon",
-            hoverName: "trash_icon_hover",
-            normalExtension: "png",
-            hoverExtension: "png"
+            normalName: fieldResetNormalName,
+            hoverName: fieldResetHoverName,
+            normalExtension: fieldResetFileExtension,
+            hoverExtension: fieldResetFileExtension
         )
     }
     static let promptClearButtonSize: CGFloat = 21

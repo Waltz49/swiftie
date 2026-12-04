@@ -178,11 +178,12 @@ struct RenamePrefixSheet: View {
         }
     }
 
-    /// Trash-icon reset (same pattern as other reset controls; tooltip "Reset to 'image-%d'").
+    /// Reset control (same pattern as other reset controls; tooltip "Reset to 'image-%d'").
     private var resetPrefixButton: some View {
         AppAssetIconButton(
-            normalName: "trash_icon",
-            hoverName: "trash_icon_hover",
+            normalName: ImageGenChrome.fieldResetNormalName,
+            hoverName: ImageGenChrome.fieldResetHoverName,
+            fileExtension: ImageGenChrome.fieldResetFileExtension,
             size: 22,
             iconSize: 14,
             tooltip: "Reset to '\(Self.defaultPrefix)'",

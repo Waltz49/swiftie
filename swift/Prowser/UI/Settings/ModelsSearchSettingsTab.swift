@@ -59,13 +59,16 @@ struct ModelsSearchSettingsTab: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         TextField("https://…", text: $modelDownloadBaseURL)
                             .textFieldStyle(.roundedBorder)
-                        Button {
-                            resetDownloadBaseURLToDefault()
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Reset to default download URL")
+                        AppAssetIconButton(
+                            normalName: ImageGenChrome.fieldResetNormalName,
+                            hoverName: ImageGenChrome.fieldResetHoverName,
+                            fileExtension: ImageGenChrome.fieldResetFileExtension,
+                            size: 22,
+                            iconSize: 14,
+                            tooltip: "Reset to default download URL",
+                            action: resetDownloadBaseURLToDefault
+                        )
+                        .focusable(false)
                         .disabled(usingDefaultDownloadURL && modelDownloadBaseURL == ImageRecognitionDownloadDefaults.defaultBaseURL)
                     }
                     Text(
