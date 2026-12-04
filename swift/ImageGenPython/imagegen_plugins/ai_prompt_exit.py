@@ -39,7 +39,7 @@ def apply_text_ai_exit(text: str) -> str:
 
 def apply_image_ai_exit(text: str) -> str:
     """Run the configured image AI exit script before image model calls."""
-    from chat_plugins.chat_prefix_postfix import apply_prefix_postfix_rules
+    from imagegen_plugins.prefix_postfix_rules import apply_prefix_postfix_rules
 
     with_rules = apply_prefix_postfix_rules(text, for_images=True)
     return _invoke_exit_for_setting(with_rules, SETTING_IMAGE_AI_EXIT)
@@ -93,10 +93,12 @@ def apply_prompt_exits_after_flux_job_resolution(values: dict) -> bool:
         return False
     changed = apply_image_ai_exit_to_prompt_values(values)
     if changed:
-        from imagegen_plugins.image_gen_form_layout import (
-            apply_sentence_case_after_prompt_exit,
-        )
-
+        try:
+            from imagegen_plugins.image_gen_form_layout import (
+                apply_sentence_case_after_prompt_exit,
+            )
+        except ImportError:
+            apply_sentence_case_after_prompt_exit = lambda _values: False  # Swift bundle
         if apply_sentence_case_after_prompt_exit(values):
             changed = True
     return changed

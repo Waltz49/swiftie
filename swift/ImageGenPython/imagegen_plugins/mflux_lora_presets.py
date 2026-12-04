@@ -4,13 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from PySide6.QtWidgets import QComboBox, TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from PySide6.QtWidgets import QComboBox
+from typing import Any, Dict, List, Optional, Tuple
 
 from imagegen_plugins.lora_catalog import (
     DEFAULT_CACHE,

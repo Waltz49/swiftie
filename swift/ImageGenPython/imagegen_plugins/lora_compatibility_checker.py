@@ -1495,7 +1495,7 @@ def _probe_baseline_on_disk_matches(
     if not comment:
         return False
     try:
-        from imagegen_plugins.image_gen_menu import initial_prompt_from_usercomment
+        from imagegen_plugins.prompt_from_usercomment import initial_prompt_from_usercomment
         from imagegen_plugins.image_gen_naming import (
             menu_label_for_hf_model_id,
             normalize_exif_model_name,

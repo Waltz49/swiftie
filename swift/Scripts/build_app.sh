@@ -127,6 +127,7 @@ materialize_resource_bundle_symlinks() {
     if [[ -L "$ig" ]] || [[ ! -d "$ig/imagegen_plugins" ]]; then
         rm -rf "$ig"
         ditto "$SWIFT_ROOT/ImageGenPython" "$ig"
+        python3 "$SCRIPT_DIR/prune_imagegen_qt_bundle.py" "$ig"
     fi
     rm -rf "$bundle/Prowser_Prowser.bundle.packaging_verify_hidden"
 }

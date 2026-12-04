@@ -121,7 +121,7 @@ def effective_browse_border_color(settings: dict) -> List[int]:
 
 def effective_browse_border_qcolor(settings: Optional[dict] = None):
     """QColor for browse letterbox / margin fill (Settings > Theme > Browse border)."""
-    from PySide6.QtGui import QColor
+    from headless_qt_shim import QColor
 
     if settings is None:
         settings = get_config().load_settings()
@@ -145,7 +145,7 @@ def job_queue_cell_background_hex(settings: Optional[dict] = None) -> str:
 
 def job_queue_running_cell_background_qcolor(settings: Optional[dict] = None):
     """Running job card fill: slightly darker on light theme, lighter on dark/user."""
-    from PySide6.QtGui import QColor
+    from headless_qt_shim import QColor
 
     from theme.theme_service import get_active_theme
 

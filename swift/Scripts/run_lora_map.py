@@ -2,7 +2,7 @@
 """JSON LoRA map for Swift Tools → Debug → Map LoRAs.
 
 Row rules match ``imagegen_plugins.lora_map_dialog._lora_map_rows``.
-This script does not import that module: the image-gen venv has no PySide6.
+This script does not import that Qt dialog module; it uses headless row rules only.
 """
 
 from __future__ import annotations

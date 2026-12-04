@@ -79,9 +79,12 @@ def resolve_flux_prompt_refine_image_paths(owner: Any) -> List[str]:
 
 def pass_image_checked_for_owner(owner: Any) -> bool:
     """True when Pass image is enabled on the panel's AI controls."""
-    from imagegen_plugins.image_gen_dialog import pass_image_to_ai_checked
+    cb = getattr(owner, "_pass_image_to_ai_cb", None)
+    if cb is not None:
+        return bool(cb.isChecked())
+    from imagegen_plugins.image_gen_persistence import load_pass_image_to_ai_with_prompt
 
-    return pass_image_to_ai_checked(owner)
+    return load_pass_image_to_ai_with_prompt()
 
 
 def allow_empty_prompt_for_ai_refine(flux_ai: Any, owner: Any) -> bool:

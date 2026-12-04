@@ -15,7 +15,7 @@ Used by: command line (maintainer) before generate_imagegen_catalog_snapshot.sh.
 Usage: $(basename "$0")
 
 Environment:
-  SYNC_IMAGEGEN_MINIMAL=1   Skip chat_plugins and theme (Swift app has no chat UI)
+  SYNC_IMAGEGEN_MINIMAL=0   Copy chat_plugins/theme from monorepo before Qt prune (default skips chat)
 
 Options:
   -h, --help                Show this help
@@ -67,12 +67,27 @@ copy_dir imagegen_plugins
 copy_dir search
 copy_dir files
 
-# Swift app does not bundle chat UI; set SYNC_IMAGEGEN_MINIMAL=1 to omit chat_plugins/theme.
-if [[ "${SYNC_IMAGEGEN_MINIMAL:-0}" != "1" ]]; then
+# Swift ships a pruned bundle (no Qt UI). Skip copying chat unless syncing for parity diff.
+if [[ "${SYNC_IMAGEGEN_MINIMAL:-1}" == "1" ]]; then
+  echo "SYNC_IMAGEGEN_MINIMAL=1: not copying chat_plugins (theme_defaults.py synced via theme/ partial copy)"
+  mkdir -p "$DEST/theme"
+  if [[ -f "$REPO_ROOT/theme/theme_defaults.py" ]]; then
+    cp -f "$REPO_ROOT/theme/theme_defaults.py" "$DEST/theme/theme_defaults.py"
+  fi
+  if [[ -f "$SWIFT_PKG/ImageGenPython/theme/theme_service.py" ]]; then
+    cp -f "$SWIFT_PKG/ImageGenPython/theme/theme_service.py" "$DEST/theme/theme_service.py"
+  fi
+  for hf in headless_qt_shim.py utils.py; do
+    if [[ -f "$SWIFT_PKG/ImageGenPython/$hf" ]]; then
+      cp -f "$SWIFT_PKG/ImageGenPython/$hf" "$DEST/$hf"
+    fi
+  done
+  if [[ ! -f "$DEST/theme/__init__.py" ]]; then
+    echo '"""Theme defaults only (Swift headless bundle)."""' > "$DEST/theme/__init__.py"
+  fi
+else
   copy_dir chat_plugins
   copy_dir theme
-else
-  echo "SYNC_IMAGEGEN_MINIMAL=1: skipping chat_plugins and theme"
 fi
 
 copy_dir exif
@@ -256,5 +271,35 @@ apply_bundle_patches
 
 # Swift app uses SwiftImageGenRegistry; pipeline workers only in the shipped bundle.
 rm -f "$DEST/registry_oneshot.py" "$DEST/imagegen_plugins/registry_bridge.py"
+
+python3 "$SCRIPT_DIR/prune_imagegen_qt_bundle.py" "$DEST"
+
+# Monorepo copies overwrite headless overrides — restore after prune.
+for rel in model_download_progress.py image_gen_model_availability.py pixelmator_export.py mflux_lora_presets.py; do
+  src="$SWIFT_PKG/ImageGenPython/imagegen_plugins/$rel"
+  dst="$DEST/imagegen_plugins/$rel"
+  if [[ ! -f "$src" ]]; then
+    continue
+  fi
+  case "$rel" in
+    model_download_progress.py|image_gen_model_availability.py)
+      grep -q "Swift Prowser" "$src" && cp -f "$src" "$dst"
+      ;;
+    pixelmator_export.py|mflux_lora_presets.py)
+      ! grep -q "PySide6" "$src" && cp -f "$src" "$dst"
+      ;;
+  esac
+done
+if [[ -f "$SWIFT_PKG/ImageGenPython/config.py" ]] && ! grep -q "PySide6" "$SWIFT_PKG/ImageGenPython/config.py"; then
+  cp -f "$SWIFT_PKG/ImageGenPython/config.py" "$DEST/config.py"
+fi
+for hf in headless_qt_shim.py utils.py; do
+  if [[ -f "$SWIFT_PKG/ImageGenPython/$hf" ]]; then
+    cp -f "$SWIFT_PKG/ImageGenPython/$hf" "$DEST/$hf"
+  fi
+done
+if [[ -f "$SWIFT_PKG/ImageGenPython/theme/theme_service.py" ]]; then
+  cp -f "$SWIFT_PKG/ImageGenPython/theme/theme_service.py" "$DEST/theme/theme_service.py"
+fi
 
 echo "Done. Bundle at $DEST"

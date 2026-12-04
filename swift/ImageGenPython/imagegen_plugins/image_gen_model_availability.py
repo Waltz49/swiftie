@@ -122,7 +122,7 @@ def confirm_model_download_if_needed(
     is_local = pipeline_model_is_local(plugin.pipeline_id, plugin.hf_model_id)
     if is_local:
         return True
-    from PySide6.QtWidgets import QMessageBox
+    from headless_qt_shim import QMessageBox
 
     from utils import show_styled_ok_cancel
 

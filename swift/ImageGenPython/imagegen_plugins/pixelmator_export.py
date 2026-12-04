@@ -17,7 +17,7 @@ from imagegen_plugins.outpaint_mask import fit_infill_paint_dims, pixelmator_mas
 from pil_image_io import open_pil_with_exif_correction
 
 if TYPE_CHECKING:
-    from PySide6.QtGui import QImage
+    from headless_qt_shim import QImage
 
 _IMAGE_REFERENCE_EXTS = frozenset(
     {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
@@ -129,23 +129,23 @@ def pixelmator_mask_file_to_paint_qimage(mask_path: str) -> Optional[QImage]:
     if not mask_path or not os.path.isfile(mask_path):
         return None
     try:
-        from exif.exif_image_loader import pil_to_qpixmap
+        from headless_qt_shim import QImage
 
         with Image.open(mask_path) as pil_mask:
             fill = pixelmator_mask_to_mflux(pil_mask)
             rgba = Image.new("RGBA", fill.size, (255, 255, 255, 0))
             rgba.putalpha(fill)
-            pixmap = pil_to_qpixmap(rgba, preserve_alpha=True)
-            if pixmap is None or pixmap.isNull():
+            image = QImage(rgba)
+            if image.isNull():
                 return None
-            return pixmap.toImage()
+            return image
     except (ImportError, OSError):
         return None
 
 
 def paint_mask_qimage_to_pixelmator_image(mask_image: QImage) -> Image.Image:
     """Convert paint-canvas mask (white on transparent) to Pixelmator mask RGBA."""
-    from PySide6.QtGui import QImage
+    from headless_qt_shim import QImage
 
     if mask_image is None or mask_image.isNull():
         raise ValueError("Mask image is empty.")
@@ -207,7 +207,7 @@ def reimport_pixelmator_infill_exports() -> Tuple[bool, Dict[str, Any], Optional
 
 def run_pixelmator_infill_refine_dialog(parent) -> bool:
     """Modal wait while the user edits the mask in Pixelmator Pro."""
-    from PySide6.QtWidgets import QMessageBox
+    from headless_qt_shim import QMessageBox
 
     from utils import styled_message_box
 
