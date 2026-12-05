@@ -944,6 +944,8 @@ final class AppConfig {
                 "jobs_pane_user_all_multijob_height_locked": false,
                 "jobs_pane_all_multijob_height_established": false,
                 "jobs_pane_all_multijob_saved_height": 0,
+                "jobs_pane_strip_saved_height": 0,
+                "jobs_pane_one_saved_height": 0,
                 "show_progressive_images": false,
                 "hold_job_queue": false,
             ],

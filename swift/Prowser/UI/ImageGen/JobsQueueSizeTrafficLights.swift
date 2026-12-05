@@ -13,7 +13,7 @@ struct JobsQueueSizeTrafficLights: View {
         HStack(spacing: Self.spacing) {
             ForEach(Self.orderedModes, id: \.self) { mode in
                 Button {
-                    _ = appState.setJobsQueueSizeMode(mode)
+                    _ = appState.setJobsQueueSizeModeFromTrafficLight(mode)
                 } label: {
                     let isActive = mode == activeMode
                     Circle()

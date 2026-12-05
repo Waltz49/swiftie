@@ -106,7 +106,7 @@ enum JobsQueueSizePersistence {
         config.setImageGenValue("job_queue_size_mode", value: mode.rawValue)
     }
 
-    /// Persisted across sessions: user height in ALL multijob is frozen until mode re-entry via titlebar double-click.
+    /// Persisted across sessions: ALL multijob height lock until refit (double-click, green/⌥\\ in ALL, or leaving ALL).
     static func loadUserAllMultijobHeightLocked(config: AppConfig) -> Bool {
         config.imageGenBool("jobs_pane_user_all_multijob_height_locked", default: false)
     }
@@ -115,7 +115,7 @@ enum JobsQueueSizePersistence {
         config.setImageGenValue("jobs_pane_user_all_multijob_height_locked", value: locked)
     }
 
-    /// User-committed ALL multijob height (drag or ⌘\\ autosize); ⌘\\ restores ``shortcuts_splitter_sizes`` jobs slice.
+    /// User-committed ALL multijob height (drag or ⌘\\ autosize); ⌘\\ restores ``jobs_pane_all_multijob_saved_height``.
     static func loadAllMultijobHeightEstablished(config: AppConfig) -> Bool {
         config.imageGenBool("jobs_pane_all_multijob_height_established", default: false)
     }
@@ -125,8 +125,32 @@ enum JobsQueueSizePersistence {
     }
 
     static func loadAllMultijobSavedHeight(config: AppConfig) -> CGFloat? {
+        loadPositiveSplitterHeight(config: config, key: "jobs_pane_all_multijob_saved_height")
+    }
+
+    static func saveAllMultijobSavedHeight(_ height: CGFloat, config: AppConfig) {
+        savePositiveSplitterHeight(height, config: config, key: "jobs_pane_all_multijob_saved_height")
+    }
+
+    static func loadStripSavedHeight(config: AppConfig) -> CGFloat? {
+        loadPositiveSplitterHeight(config: config, key: "jobs_pane_strip_saved_height")
+    }
+
+    static func saveStripSavedHeight(_ height: CGFloat, config: AppConfig) {
+        savePositiveSplitterHeight(height, config: config, key: "jobs_pane_strip_saved_height")
+    }
+
+    static func loadOneSavedHeight(config: AppConfig) -> CGFloat? {
+        loadPositiveSplitterHeight(config: config, key: "jobs_pane_one_saved_height")
+    }
+
+    static func saveOneSavedHeight(_ height: CGFloat, config: AppConfig) {
+        savePositiveSplitterHeight(height, config: config, key: "jobs_pane_one_saved_height")
+    }
+
+    private static func loadPositiveSplitterHeight(config: AppConfig, key: String) -> CGFloat? {
         let imagegen = config.rawSettings()["imagegen"] as? [String: Any]
-        let raw = imagegen?["jobs_pane_all_multijob_saved_height"]
+        let raw = imagegen?[key]
         let value: Double?
         if let d = raw as? Double {
             value = d
@@ -141,9 +165,9 @@ enum JobsQueueSizePersistence {
         return CGFloat(value)
     }
 
-    static func saveAllMultijobSavedHeight(_ height: CGFloat, config: AppConfig) {
+    private static func savePositiveSplitterHeight(_ height: CGFloat, config: AppConfig, key: String) {
         guard height > 0 else { return }
-        config.setImageGenValue("jobs_pane_all_multijob_saved_height", value: Double(height))
+        config.setImageGenValue(key, value: Double(height))
     }
 }
 

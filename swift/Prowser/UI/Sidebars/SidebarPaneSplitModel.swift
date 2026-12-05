@@ -404,7 +404,8 @@ final class SidebarPaneSplitModel {
         fitTargets.removeAll()
         if side == .right, paneIndex == 2, !jobsIsSoleVisiblePane(appState: appState) {
             appState.jobsPaneUserSplitterSized = true
-            if appState.jobsQueueSizeMode == .all {
+            switch appState.jobsQueueSizeMode {
+            case .all:
                 appState.commitJobsPaneAllMultijobSavedHeight(sizes[2])
                 appState.setJobsPaneUserAllMultijobHeightLocked(true)
                 // #region agent log
@@ -425,6 +426,10 @@ final class SidebarPaneSplitModel {
                     ]
                 )
                 // #endregion
+            case .strip:
+                appState.commitJobsPaneStripSavedHeight(sizes[2])
+            case .one:
+                appState.commitJobsPaneOneSavedHeight(sizes[2])
             }
         }
         if side == .right, paneIndex == 2,
@@ -528,8 +533,8 @@ final class SidebarPaneSplitModel {
         }
     }
 
-    /// Restore jobs pane to the dedicated ALL-multijob saved height (⌘\\).
-    func restoreJobsPaneToSavedAllMultijobHeight(appState: AppState, height: CGFloat) {
+    /// Restore jobs pane splitter slice to a user-saved height (⌘\\ for ALL / STRIP / ONE).
+    func restoreJobsPaneToSavedSplitterHeight(appState: AppState, height: CGFloat) {
         guard side == .right, appState.jobsDisplayMode == .pane else { return }
         guard paneExpanded(configKey: "jobs_visible", default: true) else { return }
         guard height > SidebarPaneLayout.headerHeight else { return }
@@ -537,7 +542,7 @@ final class SidebarPaneSplitModel {
         // #region agent log
         DebugAgentLog.write(
             hypothesisId: "A-C-E",
-            location: "SidebarPaneSplitModel.restoreJobsPaneToSavedAllMultijobHeight",
+            location: "SidebarPaneSplitModel.restoreJobsPaneToSavedSplitterHeight",
             message: "restore_before_resize",
             data: [
                 "targetHeight": height,
@@ -564,7 +569,7 @@ final class SidebarPaneSplitModel {
         // #region agent log
         DebugAgentLog.write(
             hypothesisId: "D",
-            location: "SidebarPaneSplitModel.restoreJobsPaneToSavedAllMultijobHeight",
+            location: "SidebarPaneSplitModel.restoreJobsPaneToSavedSplitterHeight",
             message: "restore_after_resize",
             data: [
                 "targetHeight": height,

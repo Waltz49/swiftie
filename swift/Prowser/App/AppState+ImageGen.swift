@@ -315,7 +315,7 @@ extension AppState {
         }
     }
 
-    /// ⌘\\ — restore persisted jobs height, or autosize once and commit as saved until the user drags.
+    /// ⌘\\ — STRIP/ONE: restore last dragged splitter height; ALL multijob: restore saved or autosize once.
     @discardableResult
     func handleCommandBackslashJobsPaneHeight() -> Bool {
         guard BundleCapabilities.imageGenUIEnabled else { return false }
@@ -335,17 +335,49 @@ extension AppState {
         )
         // #endregion
         ensureJobsSurfaceVisible()
-        if restoreEstablishedAllMultijobHeightIfPossible() {
+        switch jobsQueueSizeMode {
+        case .strip, .one:
+            return restoreJobsPaneSavedOneOrStripHeightIfPossible()
+        case .all:
+            if restoreEstablishedAllMultijobHeightIfPossible() {
+                return true
+            }
+            if jobsPaneAllMultijobHeightScenario() {
+                establishJobsPaneAllMultijobHeightViaAutosize()
+                return true
+            }
+            setJobsPaneUserAllMultijobHeightLocked(false)
+            jobsSurfaceExactSnapPasses = 4
+            applyJobsQueueSizeMode(.all, forceRefit: true)
             return true
         }
-        if jobsPaneAllMultijobHeightScenario() {
-            establishJobsPaneAllMultijobHeightViaAutosize()
-            return true
-        }
-        setJobsPaneUserAllMultijobHeightLocked(false)
-        jobsSurfaceExactSnapPasses = 4
-        applyJobsQueueSizeMode(jobsQueueSizeMode, forceRefit: true)
+    }
+
+    @discardableResult
+    private func restoreJobsPaneSavedOneOrStripHeightIfPossible() -> Bool {
+        guard let target = jobsPaneSavedSplitterHeightForCommandBackslash() else { return true }
+        rightSidebarSplit.restoreJobsPaneToSavedSplitterHeight(appState: self, height: target)
+        sidebarLayoutRevision += 1
         return true
+    }
+
+    private func jobsPaneSavedSplitterHeightForCommandBackslash() -> CGFloat? {
+        switch jobsQueueSizeMode {
+        case .strip:
+            return JobsQueueSizePersistence.loadStripSavedHeight(config: config)
+        case .one:
+            return JobsQueueSizePersistence.loadOneSavedHeight(config: config)
+        case .all:
+            return nil
+        }
+    }
+
+    func commitJobsPaneStripSavedHeight(_ height: CGFloat) {
+        JobsQueueSizePersistence.saveStripSavedHeight(height, config: config)
+    }
+
+    func commitJobsPaneOneSavedHeight(_ height: CGFloat) {
+        JobsQueueSizePersistence.saveOneSavedHeight(height, config: config)
     }
 
     /// Pin / ⌘\\ restore when user committed a saved ALL height (drag or first ⌘\\ autosize).
@@ -391,7 +423,7 @@ extension AppState {
         )
         // #endregion
         setJobsPaneUserAllMultijobHeightLocked(true)
-        rightSidebarSplit.restoreJobsPaneToSavedAllMultijobHeight(appState: self, height: target)
+        rightSidebarSplit.restoreJobsPaneToSavedSplitterHeight(appState: self, height: target)
         sidebarLayoutRevision += 1
         return true
     }
@@ -434,14 +466,36 @@ extension AppState {
     func setJobsQueueSizeMode(_ mode: JobsQueueSizeMode) -> Bool {
         guard BundleCapabilities.imageGenUIEnabled else { return false }
         ensureJobsSurfaceVisible()
-        // ⌥\ ALL: keep persisted splitter height; titlebar double-click uses ``cycleJobsPaneSize`` instead.
         if mode == .all {
-            applyJobsQueueSizeMode(mode, forceRefit: false, retainUserHeightEnteringAll: true)
+            // ⌥\ already ALL: autosize like titlebar double-click / green traffic light.
+            // Entering ALL from another mode: keep persisted splitter height until user refits.
+            if jobsQueueSizeMode == .all {
+                refitJobsQueueAllModeWithAutosize()
+            } else {
+                applyJobsQueueSizeMode(mode, forceRefit: false, retainUserHeightEnteringAll: true)
+            }
         } else {
             jobsSurfaceExactSnapPasses = 4
             applyJobsQueueSizeMode(mode, forceRefit: true)
         }
         return true
+    }
+
+    /// Titlebar traffic lights. ALL always autosizes (even from strip/one); other modes use ``setJobsQueueSizeMode``.
+    @discardableResult
+    func setJobsQueueSizeModeFromTrafficLight(_ mode: JobsQueueSizeMode) -> Bool {
+        guard mode == .all else { return setJobsQueueSizeMode(mode) }
+        guard BundleCapabilities.imageGenUIEnabled else { return false }
+        ensureJobsSurfaceVisible()
+        refitJobsQueueAllModeWithAutosize()
+        return true
+    }
+
+    /// Clears ALL multijob height lock and snaps pane/panel height to measured queue content.
+    private func refitJobsQueueAllModeWithAutosize() {
+        setJobsPaneUserAllMultijobHeightLocked(false)
+        jobsSurfaceExactSnapPasses = 4
+        applyJobsQueueSizeMode(.all, forceRefit: true)
     }
 
     /// True when the jobs pane or floating panel is on screen (not merely enabled in settings).

@@ -290,7 +290,7 @@ final class KeyboardHandlerController {
             return true
         }
 
-        // ⌘\ — restore saved jobs pane height (ALL multijob), or autosize once and persist.
+        // ⌘\ — restore saved jobs pane height (STRIP/ONE drag height, or ALL multijob save/autosize).
         if hasCommand, !hasOption, !hasShift, !hasControl {
             let isBackslashKey = event.keyCode == 42
                 || event.charactersIgnoringModifiers == "\\"
