@@ -23,4 +23,44 @@ final class ImageGenPromptLayoutTests: XCTestCase {
         let h8 = ImageGenPromptLayout.heightForLines(8, font: font)
         XCTAssertGreaterThan(h8, h4)
     }
+
+    func testNegativePromptHiddenForZImageTurboEvenIfLayoutHadField() {
+        let layoutWithNegative: [[String: Any]] = [
+            [
+                "type": "field",
+                "spec": [
+                    "key": "negative_prompt",
+                    "kind": "text",
+                    "label": "Negative prompt",
+                ] as [String: Any],
+            ],
+        ]
+        XCTAssertFalse(
+            ImageGenFieldLayoutFilter.showsNegativePrompt(
+                layout: layoutWithNegative,
+                pipelineID: "mflux_z_image_turbo"
+            )
+        )
+        XCTAssertTrue(
+            ImageGenFieldLayoutFilter.showsNegativePrompt(
+                layout: layoutWithNegative,
+                pipelineID: "sd15_diffusers"
+            )
+        )
+    }
+
+    @MainActor
+    func testZImageTurbo4BitCatalogLayoutOmitsNegativePrompt() {
+        let plugin = ImageGenPluginCatalog.plugin(pluginID: "z_image_turbo_mflux_4bit")
+        XCTAssertNotNil(plugin)
+        let layout = ImageGenCatalogSnapshot.loadPlugins().first {
+            ($0["plugin_id"] as? String) == "z_image_turbo_mflux_4bit"
+        }?["field_layout"] as? [[String: Any]] ?? []
+        XCTAssertFalse(
+            ImageGenFieldLayoutFilter.showsNegativePrompt(
+                layout: layout,
+                pipelineID: plugin?.pipelineID ?? ""
+            )
+        )
+    }
 }

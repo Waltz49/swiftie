@@ -282,6 +282,16 @@ enum ImageGenPipelineModeMetadata {
         modes[pipelineID] ?? Mode(promptStatusLabel: "Prompt:", requiresSourceImage: false, includesOutputDimensions: true)
     }
 
+    /// Port of ``PipelineMode.supports_negative_prompt`` (diffusers SD 1.5 / SDXL only).
+    static func supportsNegativePrompt(pipelineID: String) -> Bool {
+        switch pipelineID {
+        case "sd15_diffusers", "sdxl_diffusers":
+            return true
+        default:
+            return false
+        }
+    }
+
     static func reportsQuantization(pipelineID: String) -> Bool {
         switch pipelineID {
         case "sana_sprint_600m", "z_image_turbo_sdnq", "sd15_diffusers", "sdxl_diffusers":

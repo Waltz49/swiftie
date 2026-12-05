@@ -417,6 +417,8 @@ final class ImageGenPromptPlainTextHostView: NSView {
     func prepareForRemoval() {
         isHidden = true
         textView.isEditable = false
+        scrollView.documentView = nil
+        removeFromSuperview()
     }
 
     override func setFrameSize(_ newSize: NSSize) {

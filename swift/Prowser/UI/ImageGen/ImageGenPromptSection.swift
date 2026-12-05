@@ -76,8 +76,12 @@ struct ImageGenPromptSection: View {
                 .id("\(selectedPluginID)-image-gen-negative-prompt")
             }
         }
+        .id("\(selectedPluginID)-image-gen-prompt-block-\(showNegativePrompt)")
         .onAppear {
             showImportButtons = shouldShowImportButtons
+            NotificationCenter.default.post(name: .imageGenPanelClientScrollLayoutNeeded, object: nil)
+        }
+        .onChange(of: selectedPluginID) { _, _ in
             NotificationCenter.default.post(name: .imageGenPanelClientScrollLayoutNeeded, object: nil)
         }
         .onChange(of: showNegativePrompt) { _, _ in
