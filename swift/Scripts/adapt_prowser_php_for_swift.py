@@ -13,7 +13,7 @@ SOURCE = Path("/Users/douglasnadel/dev/testchat/image_browser/prowser.php")
 DEST = ROOT / "prowser.php"
 INFO_PLIST = ROOT / "swift" / "Prowser" / "Resources" / "Info.plist"
 
-SWIFT_DMG_LATEST = "Prowser-swift.dmg"
+SWIFT_DMG_LATEST = "latest.dmg"
 SWIFT_GITHUB_URL = "https://github.com/Waltz49/swiftie"
 PYTHON_GITHUB_URL = "https://github.com/Waltz49/Prowser"
 
@@ -95,19 +95,22 @@ function resolve_swift_dmg_release_version(string $latestPath): ?string
         return null;
     }
     $patterns = [
+        __DIR__ . '/swift-prowser-*.dmg',
         __DIR__ . '/prowser-swift-*.dmg',
         __DIR__ . '/Prowser-swift-*.dmg',
     ];
     foreach ($patterns as $pattern) {
         foreach (glob($pattern) ?: [] as $path) {
             $base = basename($path);
-            if (preg_match('/-latest\.dmg$/i', $base)) {
+            if (preg_match('/-latest\.dmg$/i', $base) || strcasecmp($base, 'latest.dmg') === 0) {
                 continue;
             }
             if (strpos($base, '-min.dmg') !== false) {
                 continue;
             }
-            if (!preg_match('/^(?:prowser|Prowser)-swift-(\d+\.\d+\.\d+)\.dmg$/i', $base, $match)) {
+            if (preg_match('/^swift-prowser-(\d+\.\d+\.\d+)\.dmg$/i', $base, $match)) {
+                // current naming
+            } elseif (!preg_match('/^(?:prowser|Prowser)-swift-(\d+\.\d+\.\d+)\.dmg$/i', $base, $match)) {
                 continue;
             }
             $candidateSize = @filesize($path);
@@ -545,7 +548,7 @@ def main() -> None:
                     <p>It reads directly from your existing folders — no import step — and gives you keyboard-driven
                         navigation, powerful search, and practical organization tools in one app.
                     </p>
-                    <p>The app is under active development and should be considered beta software.</p>'''
+                    <p><span class="install-security-label">The app is under active development and should be considered beta software.</span></p>'''
 
     text = re.sub(
         r"<section class=\"card intro-card\"[^>]*>.*?<h2 id=\"about-prowser-heading\">About Prowser</h2>\s*.*?</section>",
@@ -594,6 +597,12 @@ def main() -> None:
     )
 
     text = text.replace(
+        '<span class="install-summary-title">Installation</span>',
+        '<span class="install-summary-title">Installation and '
+        '<span class="install-security-label">note about security</span></span>',
+        1,
+    )
+    text = text.replace(
         '$install_app_name = ($variant_key === \'swift\') ? \'swift-prowser\' : \'Prowser\';',
         "$install_app_name = 'swift-prowser';",
     )
@@ -603,6 +612,144 @@ def main() -> None:
         text,
         count=1,
         flags=re.S,
+    )
+    quarantine_cmd = "xattr -dr com.apple.quarantine /Applications/swift-prowser.app"
+    copy_icon_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>'
+        '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+    )
+    install_security_note = (
+        '                                                <p><span class="install-security-label">Note about security:</span> '
+        "This app is not signed by Apple. "
+        "You can recompile from source, or after installation run the following in Terminal "
+        "to enable the app to run:</p>\n"
+        '                                                <div class="install-copy-row">\n'
+        f'                                                    <code class="install-copy-cmd">{quarantine_cmd}</code>\n'
+        '                                                    <button type="button" class="install-copy-btn" '
+        f'data-copy-text="{quarantine_cmd}" '
+        'aria-label="Copy command" title="Copy command">'
+        f"{copy_icon_svg}</button>\n"
+        "                                                </div>\n"
+    )
+    text = text.replace(
+        "                                                <p><b>Source code is included in the disk image.</b></p>\n"
+        "                                            </div>",
+        "                                                <p><b>Source code is included in the disk image.</b></p>\n"
+        + install_security_note
+        + "                                            </div>",
+        1,
+    )
+
+    text = text.replace(
+        """        .install-details-body p:last-child {
+            margin-bottom: 0;
+        }""",
+        """        .install-details-body p:last-child {
+            margin-bottom: 0;
+        }
+
+        .install-copy-row {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin: 0 0 0.6rem;
+            padding: 0.45rem 0.55rem;
+            background: var(--bg-elevated);
+            border: 1px solid var(--download-card-border);
+            border-radius: 6px;
+            font-family: var(--mono);
+            font-size: 0.8125rem;
+        }
+
+        .install-copy-cmd {
+            flex: 1;
+            min-width: 0;
+            overflow-x: auto;
+            white-space: nowrap;
+            color: var(--text-muted);
+        }
+
+        .install-copy-btn {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 2rem;
+            height: 2rem;
+            padding: 0;
+            border: 1px solid var(--download-card-border);
+            border-radius: 6px;
+            background: var(--bg-card);
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .install-copy-btn:hover,
+        .install-copy-btn:focus {
+            color: var(--text);
+            border-color: var(--accent);
+            outline: none;
+        }
+
+        .install-copy-btn svg {
+            width: 1rem;
+            height: 1rem;
+        }
+
+        .install-security-label {
+            color: var(--warning);
+            font-weight: 500;
+        }""",
+        1,
+    )
+
+    install_copy_script = r"""
+        (function () {
+            document.querySelectorAll('.install-copy-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var text = btn.getAttribute('data-copy-text') || '';
+                    if (!text) {
+                        return;
+                    }
+                    function flash(label) {
+                        btn.setAttribute('aria-label', label);
+                        btn.setAttribute('title', label);
+                        window.setTimeout(function () {
+                            btn.setAttribute('aria-label', 'Copy command');
+                            btn.setAttribute('title', 'Copy command');
+                        }, 2000);
+                    }
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(function () {
+                            flash('Copied');
+                        }).catch(function () {
+                            flash('Copy failed');
+                        });
+                        return;
+                    }
+                    var ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.setAttribute('readonly', '');
+                    ta.style.position = 'fixed';
+                    ta.style.left = '-9999px';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try {
+                        flash(document.execCommand('copy') ? 'Copied' : 'Copy failed');
+                    } catch (err) {
+                        flash('Copy failed');
+                    }
+                    document.body.removeChild(ta);
+                });
+            });
+        })();
+"""
+    text = text.replace(
+        "    </script>\n</body>",
+        install_copy_script + "    </script>\n</body>",
+        1,
     )
 
     download_note = f'''        <p class="download-note">
@@ -858,7 +1005,7 @@ def main() -> None:
         'id="menu-sim-heading">Quick Look - Screenshots</h2>',
         ".features-card .features-scroll",
         "maxPx -= 38",
-        "$swift_dmg_basename = 'Prowser-swift.dmg'",
+        "$swift_dmg_basename = 'latest.dmg'",
         f"$seo_github_url = '{SWIFT_GITHUB_URL}'",
     )
     missing = [frag for frag in required_fragments if frag not in text]

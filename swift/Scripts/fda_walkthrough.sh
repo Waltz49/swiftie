@@ -10,16 +10,16 @@
 #
 # Usage:
 #   ./Scripts/fda_walkthrough.sh
-#   ./Scripts/fda_walkthrough.sh --app ~/tmp/prowser_swift.app
+#   ./Scripts/fda_walkthrough.sh --app ~/tmp/swift-prowser.app
 #   ./Scripts/fda_walkthrough.sh --app /Applications/swift-prowser.app --reset
-#   ./Scripts/fda_walkthrough.sh --check --app ~/tmp/prowser_swift.app
+#   ./Scripts/fda_walkthrough.sh --check --app ~/tmp/swift-prowser.app
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SWIFT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 BUNDLE_ID="com.prowser.Prowser"
-APP_PATH="${HOME}/tmp/prowser_swift.app"
+APP_PATH="${HOME}/tmp/swift-prowser.app"
 DO_RESET=0
 DO_CHECK=0
 OPEN_ONLY=0
@@ -37,7 +37,7 @@ Used by: command line (developer) after ad-hoc builds; build_app.sh --fda.
 Usage: $(basename "$0") [options]
 
 Options:
-  --app PATH    .app bundle to grant FDA (default: ~/tmp/prowser_swift.app)
+  --app PATH    .app bundle to grant FDA (default: ~/tmp/swift-prowser.app)
   --reset       Run: tccutil reset SystemPolicyAllFiles $BUNDLE_ID
                 (clears old FDA for this bundle id; you must re-add the app)
   --check       Best-effort check via TCC.db (needs FDA on this shell; optional)

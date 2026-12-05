@@ -6,6 +6,7 @@ Every executable script supports `-h` / `--help` (description, who uses it, para
 ## App build and run
 
 - **`build_app.sh`** — Build the Prowser `.app` bundle (release by default); optional DMG, upload, debug build, dlib, and bench CLI flags.
+- **`list_swift_runtime_assets.py`** — Allowlist UI assets under `Prowser/Resources/Assets` (used by `build_app.sh` sync/prune/verify; `--check`, `--prune`, `--list`).
 - **`run.sh`** — Build and launch the debug app (default via `open` for proper keyboard focus).
 - **`test.sh`** — Run Swift package unit tests (`swift test`).
 - **`build_dlib_macos.sh`** — Build static dlib into `Vendor/dlib-install` for native face encoding.

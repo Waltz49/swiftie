@@ -133,6 +133,9 @@ SetFile -a V "$WORKDIR/.VolumeIcon.icns"
 
 find "$WORKDIR" -name '.DS_Store' -delete 2>/dev/null || true
 
+echo "Hard-linking duplicate files across .app and source/ ..."
+python3 "$SCRIPT_DIR/hard_link_duplicate_files.py" "$WORKDIR"
+
 echo "Creating read-write disk image ..."
 hdiutil create -ov \
     -volname "$VOLUME_NAME" \
@@ -146,7 +149,10 @@ DEVICE="$(hdiutil attach -readwrite -owners on -noverify -noautoopen "$TEMP_DMG"
 MOUNT="/Volumes/$VOLUME_NAME"
 sleep 2
 
-cp "$VOL_ICON_ICNS" "$MOUNT/.VolumeIcon.icns"
+# .VolumeIcon.icns is already in the image from staging (may share inode with Prowser.icns).
+if [[ ! -f "$MOUNT/.VolumeIcon.icns" ]]; then
+    cp "$WORKDIR/.VolumeIcon.icns" "$MOUNT/.VolumeIcon.icns"
+fi
 SetFile -a C "$MOUNT"
 SetFile -a V "$MOUNT/.VolumeIcon.icns"
 

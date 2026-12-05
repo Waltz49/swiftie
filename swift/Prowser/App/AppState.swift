@@ -2715,9 +2715,11 @@ private func discardPersistedLastDropLocation(config: AppConfig) {
 /// One-time fixes when moving from Python profile settings to Swift UI.
 @MainActor
 private func migrateSwiftSidebarDefaults(config: AppConfig) {
-    guard config.rawSettings()["prowser_swift_migrated_file_tree"] == nil else { return }
+    let alreadyMigrated = config.rawSettings()["swift_prowser_migrated_file_tree"] != nil
+        || config.rawSettings()["prowser_swift_migrated_file_tree"] != nil
+    guard !alreadyMigrated else { return }
     if config.rawSettings()["file_tree_visible"] as? Bool == false {
         config.updateSetting("file_tree_visible", value: true)
     }
-    config.updateSetting("prowser_swift_migrated_file_tree", value: true)
+    config.updateSetting("swift_prowser_migrated_file_tree", value: true)
 }

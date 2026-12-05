@@ -1,19 +1,19 @@
 #!/bin/bash
 # Build Prowser as a macOS .app bundle.
 #
-# Default output: ~/tmp/prowser_swift.app
+# Default output: ~/tmp/swift-prowser.app
 #
 # Usage:
 #   ./Scripts/build_app.sh
 #   ./Scripts/build_app.sh -o ~/Desktop/Prowser.app
 #   ./Scripts/build_app.sh --debug
 #   ./Scripts/build_app.sh --dmg
-#   ./Scripts/build_app.sh --dmg /tmp/Prowser-swift.dmg
+#   ./Scripts/build_app.sh --dmg /tmp/swift-prowser-0.9.27.dmg
 #     (--dmg bumps patch version, regenerates prowser.php, builds DMG; needs Finder + SetFile)
 #   ./Scripts/build_app.sh --dmg --version 0.9.100
 #     (--version sets x.y.zzz in Info.plist instead of bumping the patch)
 #   ./Scripts/build_app.sh --dmg --upload
-#     (also scp DMG as prowser-swift-X.Y.Z.dmg + Prowser-swift.dmg and prowser.php)
+#     (also scp DMG as swift-prowser-X.Y.Z.dmg + latest.dmg and prowser.php)
 #   ./Scripts/build_app.sh --nerb          # embed -p /tmp/nerb (PROWSER_PROFILE)
 #   ./Scripts/build_app.sh --reg           # default opener for jpg/jpeg/png/webp
 #   ./Scripts/build_app.sh --skip-dlib     # skip Vendor/dlib-install (face stub only)
@@ -31,14 +31,14 @@ SWIFT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 INFO_PLIST_SRC="$SWIFT_ROOT/Prowser/Resources/Info.plist"
 APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST_SRC")"
 
-OUTPUT="${HOME}/tmp/prowser_swift.app"
+OUTPUT="${HOME}/tmp/swift-prowser.app"
 CONFIG=release
 SKIP_BUILD=0
 BUILD_BENCH=0
 SKIP_DLIB=0
 CREATE_DMG=0
 DMG_OUTPUT_USER_SET=0
-DMG_OUTPUT="/tmp/Prowser-swift.dmg"
+DMG_OUTPUT="/tmp/swift-prowser.dmg"
 UPLOAD_SWIFT=0
 NERB_PROFILE=0
 NERB_PROFILE_PATH="/tmp/nerb"
@@ -106,11 +106,11 @@ upload_swift_release() {
     fi
 
     echo "Uploading release $version to $remote ..."
-    scp "$dmg_path" "${remote}/prowser-swift-${version}.dmg"
-    scp "$dmg_path" "${remote}/Prowser-swift.dmg"
+    scp "$dmg_path" "${remote}/swift-prowser-${version}.dmg"
+    scp "$dmg_path" "${remote}/latest.dmg"
     scp "$php_path" "${remote}/prowser.php"
-    echo "  prowser-swift-${version}.dmg"
-    echo "  Prowser-swift.dmg"
+    echo "  swift-prowser-${version}.dmg"
+    echo "  latest.dmg"
     echo "  prowser.php"
 }
 
@@ -132,6 +132,12 @@ materialize_resource_bundle_symlinks() {
     rm -rf "$bundle/Prowser_Prowser.bundle.packaging_verify_hidden"
 }
 
+# DMG builds only: hard-link byte-identical files under Contents/Resources before codesign.
+hard_link_duplicate_resources_in_app() {
+    local app_path="$1"
+    python3 "$SCRIPT_DIR/hard_link_duplicate_files.py" --app-resources-only "$app_path"
+}
+
 # Swift bundles PNG/SVG UI icons from Prowser/Resources/Assets (SPM .process), not repo-root assets/.
 sync_repo_ui_assets() {
     local repo_assets
@@ -142,19 +148,22 @@ sync_repo_ui_assets() {
         return 0
     fi
     mkdir -p "$dest"
-    local ext copied=0
-    for ext in png webp svg icns; do
-        local f
-        shopt -s nullglob
-        for f in "$repo_assets"/*."$ext"; do
-            cp -f "$f" "$dest/"
+    local fn copied=0
+    while IFS= read -r fn; do
+        [[ -z "$fn" ]] && continue
+        if [[ -f "$repo_assets/$fn" ]]; then
+            cp -f "$repo_assets/$fn" "$dest/"
             copied=$((copied + 1))
-        done
-        shopt -u nullglob
-    done
+        fi
+    done < <(python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --list)
     if [[ "$copied" -gt 0 ]]; then
-        echo "Synced $copied UI asset file(s) from $repo_assets → Prowser/Resources/Assets"
+        echo "Synced $copied runtime UI asset file(s) from $repo_assets → Prowser/Resources/Assets"
     fi
+    python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --prune
+}
+
+verify_swift_runtime_assets() {
+    python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --check
 }
 
 verify_portable_resource_bundle() {
@@ -366,14 +375,14 @@ create_styled_dmg.sh, build_dlib_macos.sh, and fda_walkthrough.sh when requested
 Usage: $(basename "$0") [options]
 
 Options:
-  -o, --output PATH       App bundle path (default: ~/tmp/prowser_swift.app)
+  -o, --output PATH       App bundle path (default: ~/tmp/swift-prowser.app)
   --debug                 Build debug configuration instead of release
   --skip-build            Package existing .build artifacts (no swift build)
   --bench                 Also build FaceDetectBench CLI (not packaged in .app)
   --skip-dlib             Do not build Vendor/dlib-install (face recognition stub only)
-  --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; default DMG: /tmp/Prowser-swift.dmg)
+  --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; hard-links duplicate Resources; default DMG: /tmp/swift-prowser-VERSION.dmg)
   --version X.Y.ZZZ       Set CFBundleShortVersionString (x.y.zzz); with --dmg, skips auto patch bump
-  --upload                Implies --dmg; scp DMG (versioned + Prowser-swift.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
+  --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
   --reg                   Register this .app as the default opener for jpg, jpeg, png, webp
   --fda                   After build: reset TCC + open FDA Settings (no clipboard/dialog)
   --install PATH          Copy signed .app to PATH (e.g. /Applications/swift-prowser.app) for a stable FDA target
@@ -475,7 +484,7 @@ if [[ "$CREATE_DMG" -eq 1 ]]; then
         echo "Release version: $APP_VERSION"
     fi
     if [[ "$DMG_OUTPUT_USER_SET" -eq 0 ]]; then
-        DMG_OUTPUT="/tmp/Prowser-swift.dmg"
+        DMG_OUTPUT="/tmp/swift-prowser-${APP_VERSION}.dmg"
     fi
     python3 "$SCRIPT_DIR/adapt_prowser_php_for_swift.py"
 fi
@@ -484,6 +493,7 @@ OUTPUT="$(cd "$(dirname "$OUTPUT")" && pwd)/$(basename "$OUTPUT")"
 
 cd "$SWIFT_ROOT"
 sync_repo_ui_assets
+verify_swift_runtime_assets
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
     ensure_native_dlib
     echo "Building Prowser ($CONFIG)..."
@@ -546,6 +556,12 @@ else
     exit 1
 fi
 verify_portable_resource_bundle "$OUTPUT"
+
+if [[ "$CREATE_DMG" -eq 1 ]]; then
+    echo "Deduplicating identical resource files (hard links for DMG) ..."
+    hard_link_duplicate_resources_in_app "$OUTPUT"
+    verify_portable_resource_bundle "$OUTPUT"
+fi
 
 PLIST="$OUTPUT/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundlePackageType APPL" "$PLIST" 2>/dev/null \
