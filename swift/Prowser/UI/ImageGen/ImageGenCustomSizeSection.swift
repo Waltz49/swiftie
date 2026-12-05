@@ -716,14 +716,6 @@ enum ImageGenFieldLayoutFilter {
         return found
     }
 
-    /// Negative prompt UI only for diffusers T2I pipelines that declare the field (not Z-Image, FLUX, etc.).
-    static func showsNegativePrompt(layout: [[String: Any]], pipelineID: String) -> Bool {
-        guard ImageGenPipelineModeMetadata.supportsNegativePrompt(pipelineID: pipelineID) else {
-            return false
-        }
-        return containsField(layout, key: "negative_prompt")
-    }
-
     private static func walk(_ layout: [[String: Any]], visit: ([String: Any]) -> Void) {
         for node in layout {
             let type = node["type"] as? String ?? "field"

@@ -240,7 +240,6 @@ struct ImageGenPanelShell: View {
                         } : nil,
                         onPluginImported: onPluginImported
                     )
-                    .id("\(selectedPluginID)-image-gen-prompt-section-\(hasNegativePrompt)")
                     .padding(.top, 8)
 
                     if let fluxContext, let fluxRefineCoordinator {
@@ -327,7 +326,7 @@ struct ImageGenPanelShell: View {
     }
 
     private var hasNegativePrompt: Bool {
-        ImageGenFieldLayoutFilter.showsNegativePrompt(layout: fieldLayout, pipelineID: pipelineID)
+        ImageGenFieldLayoutFilter.containsField(fieldLayout, key: "negative_prompt")
     }
 
     private func syncSources() {
