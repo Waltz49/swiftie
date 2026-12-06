@@ -41,6 +41,9 @@ enum DisplayOrderService {
         let skip: Bool
         if let skipLocks {
             skip = skipLocks
+        } else if !appState.config.bool(forKey: "allow_thumbnail_locking", default: false) {
+            // Ignore stale `.prsort` lock markers when thumbnail locking is disabled.
+            skip = true
         } else {
             switch appState.fileData.currentViewMode {
             case .list, .slideshow, .slideshow2, .slideshow3:

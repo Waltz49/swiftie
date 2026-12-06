@@ -645,6 +645,9 @@ echo "  Or:      $SWIFT_ROOT/Scripts/build_app.sh --fda [--install /Applications
 echo ""
 
 if [[ "$FDA_WALKTHROUGH" -eq 1 ]]; then
+    if [[ -f "$HOME/Sites/roku/beephi.mp3" ]]; then
+        afplay -r 4 "$HOME/Sites/roku/beephi.mp3"
+    fi
     "$SWIFT_ROOT/Scripts/fda_walkthrough.sh" --app "$OUTPUT" --reset --open-only
 fi
 echo "Launch:"
