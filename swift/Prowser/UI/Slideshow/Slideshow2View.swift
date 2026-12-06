@@ -37,7 +37,11 @@ struct Slideshow2View: View {
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             .clipped()
             .onAppear {
-                slideIndex = appState.fileData.currentIndex
+                slideIndex = FileDataModel.resolvedIndex(
+                    currentPath: appState.fileData.currentImagePath,
+                    storedIndex: appState.fileData.currentIndex,
+                    in: images
+                )
                 if appState.slideshow2ViewportSize != geometry.size {
                     appState.slideshow2ViewportSize = geometry.size
                 }
@@ -53,13 +57,10 @@ struct Slideshow2View: View {
             .onDisappear { stopPanAnimation() }
         }
         .onChange(of: appState.fileData.currentIndex) { _, newIndex in
-            slideIndex = newIndex
-            let enl = max(1.0, appState.config.double(forKey: "slideshow2_enlargement", default: 1.2))
-            loadSlide(
-                images: slideshowImages(),
-                viewport: appState.slideshow2ViewportSize,
-                enlargement: enl
-            )
+            reloadSlideshow2Slide(fallbackIndex: newIndex)
+        }
+        .onChange(of: appState.fileData.currentImagePath) { _, _ in
+            reloadSlideshow2Slide(fallbackIndex: slideIndex)
         }
         .onChange(of: enlargement) { _, newEnlargement in
             rebuildSplinePath(viewport: appState.slideshow2ViewportSize, enlargement: newEnlargement)
@@ -69,13 +70,20 @@ struct Slideshow2View: View {
     }
 
     @MainActor
+    private func reloadSlideshow2Slide(fallbackIndex: Int) {
+        let images = slideshowImages()
+        slideIndex = FileDataModel.resolvedIndex(
+            currentPath: appState.fileData.currentImagePath,
+            storedIndex: fallbackIndex,
+            in: images
+        )
+        let enl = max(1.0, appState.config.double(forKey: "slideshow2_enlargement", default: 1.2))
+        loadSlide(images: images, viewport: appState.slideshow2ViewportSize, enlargement: enl)
+    }
+
+    @MainActor
     private func slideshowImages() -> [String] {
-        let selected = Array(appState.selection.selectedFiles)
-        if selected.count > 1 {
-            let displayed = Set(appState.fileData.displayedImages)
-            return selected.filter { displayed.contains($0) }.sorted()
-        }
-        return appState.fileData.displayedImages
+        SlideshowImageSource.images(appState: appState, sortMultiSelect: true)
     }
 
     @MainActor
@@ -94,8 +102,12 @@ struct Slideshow2View: View {
         let clamped = max(0, min(slideIndex, images.count - 1))
         slideIndex = clamped
         let path = images[clamped]
+        if loadedImage != nil,
+           let currentPath = appState.fileData.currentImagePath,
+           FileDataModel.pathsReferToSameFile(currentPath, path) {
+            return
+        }
         loadedImage = NSImage(contentsOf: URL(fileURLWithPath: path))
-        appState.fileData.setCurrentIndex(clamped)
         appState.fileData.setCurrentImagePath(path)
 
         rebuildSplinePath(viewport: viewport, enlargement: enlargement)

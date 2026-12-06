@@ -138,12 +138,6 @@ struct FilterDialogSheet: View {
         validationMessages = messages
     }
 
-    private func normalizeForComparison(_ pattern: String) -> String {
-        var value = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasSuffix("*") { value = String(value.dropLast()) }
-        if value.isEmpty { return "*" }
-        return value
-    }
 }
 
 private struct FilterEntry: Identifiable {

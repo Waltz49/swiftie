@@ -1674,7 +1674,10 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     func selectIndex(_ index: Int, scroll: Bool, notifyDelegate: Bool = true) {
         guard !imagePaths.isEmpty else { return }
         let clamped = min(max(0, index), imagePaths.count - 1)
-        guard clamped != currentIndex else {
+        let pathHighlight = highlightedListIndex()
+        let alreadyHighlighted = clamped == currentIndex
+            && (pathHighlight == nil || pathHighlight == clamped)
+        guard !alreadyHighlighted else {
             if scroll { scrollToCurrent() }
             return
         }
@@ -1763,7 +1766,7 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     /// Resolve list index from ``FileDataModel/currentImagePath`` (not cached grid index).
     private func highlightedListIndex() -> Int? {
         guard let path = appState?.fileData.currentImagePath else { return nil }
-        return imagePaths.firstIndex(of: path)
+        return FileDataModel.indexInDisplayedList(path: path, in: imagePaths)
     }
 
     /// Path for browse on double-click: release hit-test, else first mouse-down of the pair.

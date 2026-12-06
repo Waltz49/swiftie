@@ -463,11 +463,11 @@ struct ThumbnailGridView: NSViewRepresentable {
         }
 
         private func resolvedHighlightIndex(in paths: [String]) -> Int {
-            if let path = appState.fileData.currentImagePath,
-               let index = FileDataModel.indexOfPath(path, in: paths) {
-                return index
-            }
-            return min(max(0, appState.fileData.currentIndex), max(0, paths.count - 1))
+            FileDataModel.resolvedIndex(
+                currentPath: appState.fileData.currentImagePath,
+                storedIndex: appState.fileData.currentIndex,
+                in: paths
+            )
         }
 
         private func ensureHighlightedVisible() {

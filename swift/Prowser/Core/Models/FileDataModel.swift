@@ -1,6 +1,7 @@
 import Foundation
 
-/// Single source of truth for displayed files and current selection index.
+/// Single source of truth for the displayed file list and active image (`currentImagePath`).
+/// `currentIndex` mirrors the path in `displayedImages` and is updated when the path or list changes.
 /// Mirrors Python `FileDataModel`.
 @Observable
 @MainActor
@@ -101,6 +102,21 @@ final class FileDataModel {
         return images.firstIndex(of: normalized)
     }
 
+    /// Path index with same-file fallback when stored strings differ slightly.
+    static func indexInDisplayedList(path: String, in images: [String]) -> Int? {
+        if let index = indexOfPath(path, in: images) { return index }
+        return images.firstIndex(where: { pathsReferToSameFile(path, $0) })
+    }
+
+    /// Path-first list index; falls back to clamped `storedIndex` when path is absent or not in `images`.
+    static func resolvedIndex(currentPath: String?, storedIndex: Int, in images: [String]) -> Int {
+        guard !images.isEmpty else { return 0 }
+        if let path = currentPath, let index = indexInDisplayedList(path: path, in: images) {
+            return index
+        }
+        return min(max(0, storedIndex), images.count - 1)
+    }
+
     func reconcileCurrentIndexWithPath() {
         syncCurrentIndexFromPath()
     }
@@ -147,7 +163,7 @@ final class FileDataModel {
     /// Align `currentIndex` with `currentImagePath` before showing the thumbnail grid.
     private func syncCurrentIndexFromPath() {
         guard let path = currentImagePath,
-              let index = displayedImages.firstIndex(of: path) else { return }
+              let index = Self.indexInDisplayedList(path: path, in: displayedImages) else { return }
         guard index != currentIndex else { return }
         currentIndex = index
         eventBridge?.currentIndexChanged(index)

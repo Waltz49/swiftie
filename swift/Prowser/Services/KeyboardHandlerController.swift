@@ -1553,13 +1553,11 @@ final class KeyboardHandlerController {
     }
 
     private func resolvedCurrentIndex(appState: AppState, images: [String]) -> Int {
-        guard !images.isEmpty else { return 0 }
-        if let path = appState.fileData.currentImagePath,
-           let index = images.firstIndex(of: path) {
-            return index
-        }
-        let idx = appState.fileData.currentIndex
-        return min(max(0, idx), images.count - 1)
+        FileDataModel.resolvedIndex(
+            currentPath: appState.fileData.currentImagePath,
+            storedIndex: appState.fileData.currentIndex,
+            in: images
+        )
     }
 
     /// Column-aware vertical step for Shift+Up/Down. Port of Python `_compute_shift_vertical_target`.

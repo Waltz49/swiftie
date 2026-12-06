@@ -73,10 +73,19 @@ final class DirectoryHistory {
     }
 
     func applyEntry(_ entry: Entry, to fileData: FileDataModel) {
-        if let path = entry.currentPath, fileData.displayedImages.contains(path) {
+        if let path = entry.currentPath,
+           FileDataModel.indexInDisplayedList(path: path, in: fileData.displayedImages) != nil {
             fileData.setCurrentImagePath(path)
-            fileData.setCurrentIndex(entry.index)
+            fileData.reconcileCurrentIndexWithPath()
+            return
         }
+        guard !fileData.displayedImages.isEmpty else { return }
+        let fallback = FileDataModel.resolvedIndex(
+            currentPath: nil,
+            storedIndex: entry.index,
+            in: fileData.displayedImages
+        )
+        fileData.setCurrentIndex(fallback)
     }
 
     /// Clears back/forward stacks. Returns number of entries removed.

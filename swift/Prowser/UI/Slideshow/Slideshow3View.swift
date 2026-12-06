@@ -39,12 +39,7 @@ struct Slideshow3View: View {
 
     @MainActor
     private func slideshowImages() -> [String] {
-        let selected = Array(appState.selection.selectedFiles)
-        if selected.count > 1 {
-            let displayed = Set(appState.fileData.displayedImages)
-            return selected.filter { displayed.contains($0) }
-        }
-        return appState.fileData.displayedImages
+        SlideshowImageSource.images(appState: appState, sortMultiSelect: false)
     }
 
     @MainActor

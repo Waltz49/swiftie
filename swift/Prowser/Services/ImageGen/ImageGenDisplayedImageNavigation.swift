@@ -4,8 +4,7 @@ import Foundation
 @MainActor
 enum ImageGenDisplayedImageNavigation {
     static func indexInDisplayedList(path: String, images: [String]) -> Int? {
-        FileDataModel.indexOfPath(path, in: images)
-            ?? images.firstIndex(where: { FileDataModel.pathsReferToSameFile(path, $0) })
+        FileDataModel.indexInDisplayedList(path: path, in: images)
     }
 
     static func adjacentIndex(from index: Int, delta: Int, count: Int, wrapAround: Bool) -> Int? {

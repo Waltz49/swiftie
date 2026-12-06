@@ -125,11 +125,11 @@ struct ExifCommentData {
         return false
     }
 
-    /// Prompt string when image-gen import rules allow (MFLUX JSON or a ``Prompt:`` section with body).
+    /// Prompt string for image-gen import (Python ``truncate_usercomment_before_prompt`` / ``load_import_prompt_from_path``).
     static func imageGenImportPrompt(from data: ExifCommentData) -> String? {
-        if data.kind == .mflux { return data.prompt }
-        guard hasPromptSection(data.trimmedText) else { return nil }
-        return data.prompt
+        let prompt = ImageGenExifCommentFormatting.extractedPromptText(from: data.rawText)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return prompt.isEmpty ? nil : prompt
     }
 
     static func bodyAfterPromptHeading(_ text: String) -> String {

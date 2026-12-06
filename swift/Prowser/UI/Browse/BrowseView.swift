@@ -44,7 +44,11 @@ struct BrowseView: NSViewRepresentable {
             contentRevision: appState.browseImageContentRevision
         )
         nsView.numberOverlayVisible = appState.numberOverlayVisible
-        nsView.overlayIndex = appState.fileData.currentIndex
+        nsView.overlayIndex = FileDataModel.resolvedIndex(
+            currentPath: appState.fileData.currentImagePath,
+            storedIndex: appState.fileData.currentIndex,
+            in: appState.fileData.displayedImages
+        )
         nsView.overlayCount = appState.fileData.displayedImages.count
         if appState.numberOverlayVisible {
             nsView.needsDisplay = true

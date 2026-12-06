@@ -121,25 +121,17 @@ struct SlideshowView: View {
 
     @MainActor
     private func resolveSlideIndex(in images: [String], fallback: Int) -> Int {
-        guard !images.isEmpty else { return 0 }
-        if let path = appState.fileData.currentImagePath,
-           let idx = FileDataModel.indexOfPath(path, in: images) {
-            return idx
-        }
-        if fallback >= 0, fallback < images.count {
-            return fallback
-        }
-        return max(0, min(slideIndex, images.count - 1))
+        let stored = (fallback >= 0 && fallback < images.count) ? fallback : slideIndex
+        return FileDataModel.resolvedIndex(
+            currentPath: appState.fileData.currentImagePath,
+            storedIndex: stored,
+            in: images
+        )
     }
 
     @MainActor
     private func slideshowImages() -> [String] {
-        let selected = Array(appState.selection.selectedFiles)
-        if selected.count > 1 {
-            let displayed = Set(appState.fileData.displayedImages)
-            return selected.filter { displayed.contains($0) }.sorted()
-        }
-        return appState.fileData.displayedImages
+        SlideshowImageSource.images(appState: appState, sortMultiSelect: true)
     }
 
     @MainActor

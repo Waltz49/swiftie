@@ -161,14 +161,14 @@ final class ImageGenController {
     func viewingPathMatchesActiveGeneration(_ path: String) -> Bool {
         guard isEnabled, !path.isEmpty else { return false }
         guard isProcessing || cooldownSecondsRemaining > 0 else { return false }
-        let norm = normalizedImagePath(path)
+        let norm = associationPathKey(path)
         return pathsAssociatedWithActiveGeneration().contains(norm)
     }
 
     func viewingPathIsActiveGenerationOutput(_ path: String) -> Bool {
         guard let activeOutputPath, !activeOutputPath.isEmpty else { return false }
         guard isProcessing || cooldownSecondsRemaining > 0 else { return false }
-        return normalizedImagePath(path) == normalizedImagePath(activeOutputPath)
+        return associationPathKey(path) == associationPathKey(activeOutputPath)
     }
 
     /// MFLUX stepwise workers still write previews to the job output path; the UI must
@@ -2224,6 +2224,12 @@ final class ImageGenController {
             copyCycleWorkerPrompt = (payload["prompt"] as? String ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             copyCyclePluginID = activePluginID
+            if let canonical = cycleValues["_canonical_source_image_paths"] as? [String], !canonical.isEmpty {
+                pendingValues["_canonical_source_image_paths"] = canonical
+                pendingValues["source_image_path"] = canonical[0]
+                pendingValues["source_image_paths"] = canonical
+            }
+            syncActiveGenerationReferencePaths(from: cycleValues)
             if stepRunning != nil {
                 persistStepState()
             }
@@ -3985,21 +3991,69 @@ final class ImageGenController {
         (path as NSString).standardizingPath
     }
 
+    /// Same path identity as ``InformationPaneView`` / ``fileData.currentImagePath`` comparisons.
+    private func associationPathKey(_ path: String) -> String {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return URL(fileURLWithPath: trimmed).standardizedFileURL.path
+    }
+
+    /// Values that reflect the in-flight worker (canonical sources), not stale queue-card thumbs.
+    private func valuesForActiveGenerationAssociation() -> [String: Any] {
+        if !copyCycleValues.isEmpty {
+            return copyCycleValues
+        }
+        return valuesForActiveJobCardPaths()
+    }
+
+    private func fluxPromptAIReferenceImagePaths(in values: [String: Any]) -> [String] {
+        guard let meta = values[JobStepQueue.fluxPromptAIJobKey] as? [String: Any],
+              let raw = meta["image_paths"] as? [String] else { return [] }
+        return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    /// Port of Python ``_task_reference_paths`` / launch-time ``display_paths`` for the info panel.
+    private func resolvedActiveGenerationReferencePaths() -> [String] {
+        let paths = resolvedActiveGenerationReferencePathsFromValues(valuesForActiveGenerationAssociation())
+        if paths.isEmpty { return [] }
+        return cardThumbnailPaths(paths)
+    }
+
+    /// Keep card/input associations aligned when the worker resolves canonical originals.
+    private func syncActiveGenerationReferencePaths(from values: [String: Any]) {
+        let paths = resolvedActiveGenerationReferencePathsFromValues(values)
+        guard !paths.isEmpty else { return }
+        let cardPaths = paths.map { associationPathKey($0) }.filter { !$0.isEmpty }
+        activeThumbnailPaths = cardPaths
+        activeJobCardThumbnailPathsCache = cardPaths
+    }
+
+    private func resolvedActiveGenerationReferencePathsFromValues(_ values: [String: Any]) -> [String] {
+        let aiRefs = fluxPromptAIReferenceImagePaths(in: values)
+        let display = ImageGenExifReferences.sourcePathsForGenerationExif(
+            values: values,
+            extraPaths: aiRefs,
+            tempRoot: jobCardTempRoot
+        )
+        if !display.isEmpty { return display }
+        guard !activePluginID.isEmpty else { return [] }
+        return JobCardThumbnailPaths.paths(
+            pluginID: activePluginID,
+            values: values,
+            tempRoot: jobCardTempRoot
+        )
+    }
+
     private func pathsAssociatedWithActiveGeneration() -> Set<String> {
         var paths = Set<String>()
         if let activeOutputPath, !activeOutputPath.isEmpty {
-            paths.insert(normalizedImagePath(activeOutputPath))
+            paths.insert(associationPathKey(activeOutputPath))
         }
         if let progressivePreviewPath, !progressivePreviewPath.isEmpty {
-            paths.insert(normalizedImagePath(progressivePreviewPath))
+            paths.insert(associationPathKey(progressivePreviewPath))
         }
-        for path in activeThumbnailPaths where !path.isEmpty {
-            paths.insert(normalizedImagePath(path))
-        }
-        if let sourcePaths = pendingValues["source_image_paths"] as? [String] {
-            for path in sourcePaths where !path.isEmpty {
-                paths.insert(normalizedImagePath(path))
-            }
+        for path in resolvedActiveGenerationReferencePaths() where !path.isEmpty {
+            paths.insert(associationPathKey(path))
         }
         return paths
     }

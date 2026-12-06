@@ -12,6 +12,12 @@ final class ImageGenPromptUnicodeRoundTripTests: XCTestCase {
         "В темной, влажной камерке — кириллица",
     ]
 
+    func testImportPromptFromUnstructuredUserCommentMatchesPythonTruncate() {
+        let text = "Plain prompt without Image Model or Prompt headings."
+        let data = ExifCommentData(text: text)
+        XCTAssertEqual(ExifCommentData.imageGenImportPrompt(from: data), text)
+    }
+
     func testFormattedExifCommentExtractsUnicodePrompt() {
         for prompt in Self.samplePrompts {
             let comment = ImageGenExifCommentFormatting.formatImageExifPrompt(

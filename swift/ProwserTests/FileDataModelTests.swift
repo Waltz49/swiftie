@@ -27,4 +27,26 @@ final class FileDataModelTests: XCTestCase {
         XCTAssertEqual(model.currentIndex, 0)
         XCTAssertEqual(model.currentImagePath, "/a/one.jpg")
     }
+
+    @MainActor
+    func testResolvedIndexPrefersPathOverStoredIndex() {
+        let paths = ["/tmp/first.jpg", "/tmp/second.jpg"]
+        let index = FileDataModel.resolvedIndex(
+            currentPath: "/tmp/second.jpg",
+            storedIndex: 0,
+            in: paths
+        )
+        XCTAssertEqual(index, 1)
+    }
+
+    @MainActor
+    func testResolvedIndexFallsBackWhenPathNotInList() {
+        let paths = ["/tmp/first.jpg", "/tmp/second.jpg"]
+        let index = FileDataModel.resolvedIndex(
+            currentPath: "/tmp/other.jpg",
+            storedIndex: 1,
+            in: paths
+        )
+        XCTAssertEqual(index, 1)
+    }
 }

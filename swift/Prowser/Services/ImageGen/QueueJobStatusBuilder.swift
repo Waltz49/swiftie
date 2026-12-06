@@ -125,7 +125,7 @@ enum QueueJobStatusBuilder {
         values: [String: Any],
         copiesTotal: Int
     ) -> QueueJobStatusView {
-        let prompt = normalizePromptForDisplay(values["prompt"] as? String ?? "")
+        let prompt = clampPromptForTooltip(values["prompt"] as? String ?? "")
         let preview = prompt.count > 48 ? String(prompt.prefix(48)) + "…" : prompt
         return QueueJobStatusView(rows: [
             .unavailable(
@@ -154,7 +154,7 @@ enum QueueJobStatusBuilder {
         let title = jobTitleWithAISuffix(taskMenuTitle(pipelineID: plugin.pipelineID))
         var rows: [QueueStatusRowKind] = []
 
-        let aiPrompt = normalizePromptForDisplay(fluxPromptAIUserPrompt(values))
+        let aiPrompt = clampPromptForTooltip(fluxPromptAIUserPrompt(values))
         if !aiPrompt.isEmpty {
             rows.append(.prompt(label: pipeline.promptStatusLabel, value: aiPrompt))
         }
@@ -227,7 +227,7 @@ enum QueueJobStatusBuilder {
         fields.quant = quantizeStatusValue(plugin: plugin, values: effective) ?? ""
         let rawPrompt = FluxPromptJobValues.effectiveJobPromptForTooltip(effective)
         if !rawPrompt.isEmpty {
-            fields.prompt = normalizePromptForDisplay(truncate(rawPrompt))
+            fields.prompt = clampPromptForTooltip(truncate(rawPrompt))
             fields.promptLabel = ImageGenPipelineModeMetadata.mode(pipelineID: plugin.pipelineID).promptStatusLabel
         }
         let neg = (effective["negative_prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -338,7 +338,7 @@ enum QueueJobStatusBuilder {
         FluxPromptJobValues.effectiveJobPromptForTooltip(values)
     }
 
-    private static func normalizePromptForDisplay(_ text: String) -> String {
+    private static func clampPromptForTooltip(_ text: String) -> String {
         PromptDisplayLayout.clampPromptForDisplay(text, width: 200)
     }
 

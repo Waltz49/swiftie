@@ -313,7 +313,7 @@ enum ExifService {
         ExifCommentData.bodyAfterPromptHeading(text)
     }
 
-    /// Sync import prompt (MFLUX ``prompt`` or ``Prompt:`` section body).
+    /// Sync import prompt (MFLUX ``prompt``, ``Prompt:`` section body, or whole comment when unstructured).
     @MainActor
     static func importPromptText(from path: String) -> String? {
         guard let data = ExifCommentData.readForImageGenImport(from: path) else { return nil }

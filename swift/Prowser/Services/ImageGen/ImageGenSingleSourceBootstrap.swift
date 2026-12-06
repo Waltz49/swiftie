@@ -15,32 +15,24 @@ enum ImageGenSingleSourceBootstrap {
     }
 
     static func resolve(_ input: Input) -> Output {
-        if input.forceFromActive, let path = normalizedExistingFile(input.activePath) {
+        if input.forceFromActive, let path = ImageGenExistingFilePath.normalizedExistingFile(input.activePath) {
             return Output(path: path)
         }
-        if let path = normalizedExistingFile(input.lockedPath) {
+        if let path = ImageGenExistingFilePath.normalizedExistingFile(input.lockedPath) {
             return Output(path: path)
         }
         // After switching away from edit, ``values["source_image_path"]`` may still be edit paths;
         // prefer the close/submit cache (Python session ``source_path``) over that stale binding.
-        if let path = normalizedExistingFile(input.restoredLastDialogPath) {
+        if let path = ImageGenExistingFilePath.normalizedExistingFile(input.restoredLastDialogPath) {
             return Output(path: path)
         }
-        if let path = normalizedExistingFile(input.valuePath) {
+        if let path = ImageGenExistingFilePath.normalizedExistingFile(input.valuePath) {
             return Output(path: path)
         }
-        if let path = normalizedExistingFile(input.activePath) {
+        if let path = ImageGenExistingFilePath.normalizedExistingFile(input.activePath) {
             return Output(path: path)
         }
         return Output(path: nil)
-    }
-
-    private static func normalizedExistingFile(_ path: String?) -> String? {
-        let trimmed = (path ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let normalized = (trimmed as NSString).standardizingPath
-        guard FileManager.default.fileExists(atPath: normalized) else { return nil }
-        return normalized
     }
 }
 
