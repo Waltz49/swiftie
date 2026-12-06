@@ -289,8 +289,8 @@ Toggle with **F12** from thumbnail view. In list view, **+** / **=** and **-** a
 ### Speed Controls
 | Key | Action |
 |-----|--------|
-| 1 / Shift+1 | Slow down (normal / large step) |
-| 2 / Shift+2 | Speed up (normal / large step) |
+| 1 / Shift+1 | Slow down (−10 / −250 px/s) |
+| 2 / Shift+2 | Speed up (+10 / +250 px/s) |
 
 ### Zoom Controls
 | Key | Action |

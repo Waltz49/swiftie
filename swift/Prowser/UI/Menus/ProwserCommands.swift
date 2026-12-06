@@ -1095,16 +1095,6 @@ struct ProwserToolsCommands: Commands {
                 }
                 .keyboardShortcut("h", modifiers: .control)
 
-                if BundleCapabilities.chatUIEnabled {
-                    Divider()
-                    Button("Favorite prompts…") {
-                        Task { @MainActor in appState.chat.openFavoriteUserPrompts() }
-                    }
-                    Button("Prefix and Postfix text…") {
-                        Task { @MainActor in appState.chat.openPrefixPostfixLibrary() }
-                    }
-                }
-
                 Button("Cache Subdirectories' Thumbnails") {
                     Task { @MainActor in appState.prepopulateSubdirectoryThumbnails() }
                 }

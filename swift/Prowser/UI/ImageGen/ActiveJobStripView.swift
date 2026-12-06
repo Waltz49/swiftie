@@ -64,7 +64,7 @@ final class ActiveJobStripNSView: NSView {
         frameView.wantsLayer = true
         frameView.translatesAutoresizingMaskIntoConstraints = false
         frameRow.orientation = .horizontal
-        frameRow.alignment = .centerY
+        frameRow.alignment = .top
         frameRow.distribution = .fill
         frameRow.spacing = 4
         frameRow.translatesAutoresizingMaskIntoConstraints = false
@@ -422,7 +422,7 @@ final class ActiveJobStripNSView: NSView {
         iconColumn.addSubview(column)
         NSLayoutConstraint.activate([
             column.centerXAnchor.constraint(equalTo: iconColumn.centerXAnchor),
-            column.centerYAnchor.constraint(equalTo: iconColumn.centerYAnchor),
+            column.topAnchor.constraint(equalTo: iconColumn.topAnchor),
         ])
     }
 

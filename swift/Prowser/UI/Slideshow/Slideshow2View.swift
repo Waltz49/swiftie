@@ -12,6 +12,7 @@ struct Slideshow2View: View {
     @State private var splinePath: Slideshow2SplinePath?
     @State private var pathDistance: CGFloat = 0
     @State private var animationTimer: Timer?
+    @State private var lastPanTickTime: CFAbsoluteTime?
 
     var body: some View {
         let images = slideshowImages()
@@ -158,8 +159,11 @@ struct Slideshow2View: View {
     @MainActor
     private func startPanAnimation() {
         stopPanAnimation()
+        lastPanTickTime = CFAbsoluteTimeGetCurrent()
         let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { _ in
-            Task { @MainActor in tickPanAnimation() }
+            MainActor.assumeIsolated {
+                tickPanAnimation()
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         animationTimer = timer
@@ -169,14 +173,19 @@ struct Slideshow2View: View {
     private func stopPanAnimation() {
         animationTimer?.invalidate()
         animationTimer = nil
+        lastPanTickTime = nil
     }
 
     @MainActor
     private func tickPanAnimation() {
         guard let initial = splinePath, initial.totalLength > 0 else { return }
 
-        let pxPerFrame = panSpeedPixelsPerSecond() / 60.0
-        pathDistance += pxPerFrame
+        let now = CFAbsoluteTimeGetCurrent()
+        let last = lastPanTickTime ?? now
+        lastPanTickTime = now
+        // Cap catch-up so a stalled main thread does not jump the image forward.
+        let delta = CGFloat(min(max(0, now - last), 0.25))
+        pathDistance += panSpeedPixelsPerSecond() * delta
 
         var active = initial
         while pathDistance >= active.totalLength {

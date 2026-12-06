@@ -1247,10 +1247,10 @@ final class KeyboardHandlerController {
             adjustSlideshow2Enlargement(appState: appState, delta: 0.2)
             return true
         case 18:
-            adjustSlideshow2Speed(appState: appState, delta: hasShift ? -100 : -2)
+            adjustSlideshow2Speed(appState: appState, delta: hasShift ? -250 : -10)
             return true
         case 19:
-            adjustSlideshow2Speed(appState: appState, delta: hasShift ? 100 : 2)
+            adjustSlideshow2Speed(appState: appState, delta: hasShift ? 250 : 10)
             return true
         case 36, 49:
             appState.openBrowseFromSlideshow()
