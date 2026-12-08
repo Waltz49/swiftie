@@ -25,7 +25,163 @@ struct ImageGenFieldRenderer: View {
 }
 
 @MainActor
-private struct ImageGenFieldNodeView: View {
+struct ImageGenUnifiedFieldFlow<Leading: View>: View {
+    let layout: [[String: Any]]
+    var copiesSliderMax: Int? = nil
+    @Binding var values: [String: Any]
+    var onValuesChanged: (() -> Void)? = nil
+    @ViewBuilder let leading: () -> Leading
+
+    private var flowNodes: [[String: Any]] {
+        layout.flatMap { node in
+            let type = node["type"] as? String ?? "field"
+            let groupLayout = node["layout"] as? String ?? ""
+            if type == "group", groupLayout == "steps_quant_row" {
+                return node["children"] as? [[String: Any]] ?? []
+            }
+            return [node]
+        }
+    }
+
+    var body: some View {
+        ImageGenBalancedColumnLayout {
+            leading()
+            ForEach(flowNodes.indices, id: \.self) { index in
+                ImageGenFieldNodeView(
+                    node: flowNodes[index],
+                    compactSliderTracks: true,
+                    copiesSliderMax: copiesSliderMax,
+                    values: $values,
+                    onValuesChanged: onValuesChanged
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ImageGenBalancedColumnLayout: Layout {
+    private let rowSpacing: CGFloat = 8
+    private let columnSpacing: CGFloat = 24
+    private let minimumColumnWidth: CGFloat = 400
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        metrics(proposal: proposal, subviews: subviews).size
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        let result = metrics(
+            proposal: ProposedViewSize(width: bounds.width, height: proposal.height),
+            subviews: subviews
+        )
+        var leftY = bounds.minY
+        var rightY = bounds.minY
+        for index in subviews.indices {
+            let inRightColumn = result.columnCount == 2 && index >= result.splitIndex
+            let point = CGPoint(
+                x: inRightColumn ? bounds.minX + result.columnWidth + columnSpacing : bounds.minX,
+                y: inRightColumn ? rightY : leftY
+            )
+            subviews[index].place(
+                at: point,
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: result.columnWidth, height: result.itemSizes[index].height)
+            )
+            if inRightColumn {
+                rightY += result.itemSizes[index].height + rowSpacing
+            } else {
+                leftY += result.itemSizes[index].height + rowSpacing
+            }
+        }
+    }
+
+    private func metrics(proposal: ProposedViewSize, subviews: Subviews) -> Metrics {
+        guard !subviews.isEmpty else {
+            return Metrics(
+                size: .zero,
+                columnCount: 1,
+                columnWidth: 0,
+                splitIndex: 0,
+                itemSizes: []
+            )
+        }
+
+        let idealSizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let idealWidth = idealSizes.map(\.width).max() ?? minimumColumnWidth
+        let availableWidth = proposal.width ?? idealWidth
+        let requiredColumnWidth = max(minimumColumnWidth, idealWidth)
+        let useTwoColumns = subviews.count > 1
+            && availableWidth >= requiredColumnWidth * 2 + columnSpacing
+        let columnWidth = useTwoColumns
+            ? (availableWidth - columnSpacing) / 2
+            : availableWidth
+        let itemProposal = ProposedViewSize(width: columnWidth, height: nil)
+        let itemSizes = subviews.map { $0.sizeThatFits(itemProposal) }
+
+        if useTwoColumns {
+            let splitIndex = balancedSplit(for: itemSizes)
+            let leftHeight = columnHeight(itemSizes[..<splitIndex])
+            let rightHeight = columnHeight(itemSizes[splitIndex...])
+            return Metrics(
+                size: CGSize(width: availableWidth, height: max(leftHeight, rightHeight)),
+                columnCount: 2,
+                columnWidth: columnWidth,
+                splitIndex: splitIndex,
+                itemSizes: itemSizes
+            )
+        }
+
+        return Metrics(
+            size: CGSize(width: availableWidth, height: columnHeight(itemSizes[...])),
+            columnCount: 1,
+            columnWidth: columnWidth,
+            splitIndex: itemSizes.count,
+            itemSizes: itemSizes
+        )
+    }
+
+    private func balancedSplit(for sizes: [CGSize]) -> Int {
+        guard sizes.count > 1 else { return sizes.count }
+        var bestIndex = 1
+        var bestDifference = CGFloat.greatestFiniteMagnitude
+        for index in 1..<sizes.count {
+            let difference = abs(
+                columnHeight(sizes[..<index]) - columnHeight(sizes[index...])
+            )
+            if difference < bestDifference {
+                bestDifference = difference
+                bestIndex = index
+            }
+        }
+        return bestIndex
+    }
+
+    private func columnHeight(_ sizes: ArraySlice<CGSize>) -> CGFloat {
+        guard !sizes.isEmpty else { return 0 }
+        return sizes.reduce(0) { $0 + $1.height }
+            + CGFloat(sizes.count - 1) * rowSpacing
+    }
+
+    private struct Metrics {
+        let size: CGSize
+        let columnCount: Int
+        let columnWidth: CGFloat
+        let splitIndex: Int
+        let itemSizes: [CGSize]
+    }
+}
+
+@MainActor
+struct ImageGenFieldNodeView: View {
     let node: [String: Any]
     var compactSliderTracks: Bool = false
     var copiesSliderMax: Int? = nil

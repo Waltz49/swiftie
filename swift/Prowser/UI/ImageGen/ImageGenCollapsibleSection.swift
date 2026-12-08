@@ -14,6 +14,8 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
     var contentLeadingPadding: CGFloat = ImageGenInlineFieldLayout.controlIndent
     /// When true, expanded content uses ``SettingsOutlinedGroupBox`` (settings dialog collapsible groups).
     var useSettingsOutlinedStyle: Bool = false
+    /// Retains disclosure state/content logic while presenting a fixed-open section.
+    var allowsCollapse: Bool = true
     /// Fixed space between the disclosure title and ``headerTrailing`` (0 when there is no trailing content).
     var headerTrailingLeadingGap: CGFloat = 0
     @ViewBuilder let headerTrailing: () -> HeaderTrailing
@@ -25,6 +27,7 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
         tooltip: String = "",
         contentLeadingPadding: CGFloat = ImageGenInlineFieldLayout.controlIndent,
         useSettingsOutlinedStyle: Bool = false,
+        allowsCollapse: Bool = true,
         headerTrailingLeadingGap: CGFloat = 0,
         @ViewBuilder headerTrailing: @escaping () -> HeaderTrailing,
         @ViewBuilder content: @escaping () -> Content
@@ -34,6 +37,7 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
         self.tooltip = tooltip
         self.contentLeadingPadding = contentLeadingPadding
         self.useSettingsOutlinedStyle = useSettingsOutlinedStyle
+        self.allowsCollapse = allowsCollapse
         self.headerTrailingLeadingGap = headerTrailingLeadingGap
         self.headerTrailing = headerTrailing
         self.content = content
@@ -50,21 +54,20 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
     private var classicBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 0) {
-                Button {
-                    isExpanded.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(isExpanded ? "▼" : "▶")
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundStyle(.secondary)
-                        Text(title)
-                            .font(ImageGenInlineFieldLayout.stackedFieldLabelFont)
-                            .foregroundStyle(.primary)
+                Group {
+                    if allowsCollapse {
+                        Button {
+                            isExpanded.toggle()
+                        } label: {
+                            classicHeaderLabel
+                        }
+                        .buttonStyle(.plain)
+                        .help(tooltip)
+                    } else {
+                        classicHeaderLabel
+                            .help(tooltip)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help(tooltip)
 
                 headerTrailing()
                     .padding(.leading, headerTrailingLeadingGap)
@@ -77,13 +80,29 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
         }
     }
 
+    private var classicHeaderLabel: some View {
+        HStack(spacing: 4) {
+            Text(isExpanded ? "▼" : "▶")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(.secondary)
+            Text(title)
+                .font(ImageGenInlineFieldLayout.stackedFieldLabelFont)
+                .foregroundStyle(.primary)
+        }
+        .contentShape(Rectangle())
+    }
+
     private var settingsOutlinedBody: some View {
         Group {
             if isExpanded {
                 SettingsOutlinedGroupBox(contentFillsAvailableWidth: false) {
                     settingsOutlineHeader(expanded: true)
                         .background(SettingsDialogChrome.background)
-                        .help(tooltip.isEmpty ? "Click to collapse section" : tooltip)
+                        .help(
+                            tooltip.isEmpty
+                                ? (allowsCollapse ? "Click to collapse section" : "")
+                                : tooltip
+                        )
                 } content: {
                     content()
                 }
@@ -98,14 +117,20 @@ struct ImageGenCollapsibleSection<Content: View, HeaderTrailing: View>: View {
     }
 
     private func settingsOutlineHeader(expanded: Bool) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isExpanded.toggle()
+        Group {
+            if allowsCollapse {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    settingsOutlineHeaderLabel(expanded: expanded)
+                }
+                .buttonStyle(.plain)
+            } else {
+                settingsOutlineHeaderLabel(expanded: expanded)
             }
-        } label: {
-            settingsOutlineHeaderLabel(expanded: expanded)
         }
-        .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
         .frame(height: 20)
         .padding(.horizontal, 4)
@@ -130,6 +155,7 @@ extension ImageGenCollapsibleSection where HeaderTrailing == EmptyView {
         tooltip: String = "",
         contentLeadingPadding: CGFloat = ImageGenInlineFieldLayout.controlIndent,
         useSettingsOutlinedStyle: Bool = false,
+        allowsCollapse: Bool = true,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.init(
@@ -138,6 +164,7 @@ extension ImageGenCollapsibleSection where HeaderTrailing == EmptyView {
             tooltip: tooltip,
             contentLeadingPadding: contentLeadingPadding,
             useSettingsOutlinedStyle: useSettingsOutlinedStyle,
+            allowsCollapse: allowsCollapse,
             headerTrailing: { EmptyView() },
             content: content
         )

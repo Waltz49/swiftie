@@ -256,34 +256,56 @@ struct ImageGenPanelShell: View {
                         )
                     }
 
-                    if let dimSpecs = customSizeDimensionSpecs, let plugin = selectedPlugin {
-                        ImageGenCustomSizeSection(
+                    if compactSliderTracks,
+                       let dimSpecs = customSizeDimensionSpecs,
+                       let plugin = selectedPlugin {
+                        ImageGenUnifiedFieldFlow(
+                            layout: filteredLayout,
+                            copiesSliderMax: JobStepQueue.seriesContinuousCopies,
                             values: $values,
-                            widthSpec: dimSpecs.width,
-                            heightSpec: dimSpecs.height,
-                            pipelineID: plugin["pipeline_id"] as? String ?? "",
-                            pluginMaxDimension: plugin["max_generation_dimension"] as? Int ?? 2048,
-                            function: function,
-                            sourcePath: effectiveSourcePath,
-                            usesOptionalCustomSize: function == "edit",
+                            onValuesChanged: onValuesChanged
+                        ) {
+                            customSizeSection(dimSpecs: dimSpecs, plugin: plugin)
+                                .padding(.vertical, 4)
+                        }
+                    } else {
+                        if let dimSpecs = customSizeDimensionSpecs, let plugin = selectedPlugin {
+                            customSizeSection(dimSpecs: dimSpecs, plugin: plugin)
+                        }
+                        ImageGenFieldRenderer(
+                            layout: filteredLayout,
                             compactSliderTracks: compactSliderTracks,
+                            copiesSliderMax: compactSliderTracks
+                                ? JobStepQueue.seriesContinuousCopies
+                                : nil,
+                            values: $values,
                             onValuesChanged: onValuesChanged
                         )
-                        .padding(.vertical, compactSliderTracks ? 4 : 0)
                     }
-                    ImageGenFieldRenderer(
-                        layout: filteredLayout,
-                        compactSliderTracks: compactSliderTracks,
-                        copiesSliderMax: compactSliderTracks ? JobStepQueue.seriesContinuousCopies : nil,
-                        values: $values,
-                        onValuesChanged: onValuesChanged
-                    )
                 }
                 .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func customSizeSection(
+        dimSpecs: (width: [String: Any], height: [String: Any]),
+        plugin: [String: Any]
+    ) -> some View {
+        ImageGenCustomSizeSection(
+            values: $values,
+            widthSpec: dimSpecs.width,
+            heightSpec: dimSpecs.height,
+            pipelineID: plugin["pipeline_id"] as? String ?? "",
+            pluginMaxDimension: plugin["max_generation_dimension"] as? Int ?? 2048,
+            function: function,
+            sourcePath: effectiveSourcePath,
+            usesOptionalCustomSize: function == "edit",
+            compactSliderTracks: compactSliderTracks,
+            onValuesChanged: onValuesChanged
+        )
     }
 
     private var editSourcePathsBinding: Binding<[String]> {

@@ -47,7 +47,7 @@ struct ImageGenCustomSizeSection: View {
         self.usesOptionalCustomSize = usesOptionalCustomSize
         self.compactSliderTracks = compactSliderTracks
         self.onValuesChanged = onValuesChanged
-        _isExpanded = State(initialValue: usesOptionalCustomSize ? false : true)
+        _isExpanded = State(initialValue: compactSliderTracks || !usesOptionalCustomSize)
     }
 
     var body: some View {
@@ -56,7 +56,8 @@ struct ImageGenCustomSizeSection: View {
             isExpanded: $isExpanded,
             tooltip: "Override output dimensions when enabled.",
             contentLeadingPadding: compactSliderTracks ? 0 : ImageGenInlineFieldLayout.controlIndent,
-            useSettingsOutlinedStyle: compactSliderTracks
+            useSettingsOutlinedStyle: compactSliderTracks,
+            allowsCollapse: !compactSliderTracks
         ) {
             if isExpanded {
                 HStack(alignment: .top, spacing: 6) {
@@ -141,8 +142,8 @@ struct ImageGenCustomSizeSection: View {
         .onAppear {
             if usesOptionalCustomSize {
                 let useCustom = ImageGenEditCustomSizeSubmit.optionalCustomSizeEnabled(in: values)
-                isExpanded = useCustom
-                values["use_custom_size"] = useCustom
+                isExpanded = compactSliderTracks || useCustom
+                values["use_custom_size"] = compactSliderTracks || useCustom
             }
             aspectLock = values["aspect_ratio_lock"] as? Bool ?? false
             captureAspectRatio()
@@ -164,6 +165,7 @@ struct ImageGenCustomSizeSection: View {
                 values["use_custom_size"] = expanded
                 onValuesChanged?()
             }
+            NotificationCenter.default.post(name: .imageGenPanelClientScrollLayoutNeeded, object: nil)
         }
         .onChange(of: pluginMaxDimension) { _, _ in
             refreshGenerationDimLimits()
