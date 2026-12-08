@@ -154,8 +154,12 @@ struct ImageGenUnifiedDialog: View {
                 windowIdentifier: Self.windowIdentifier,
                 onCommandLeft: { cycleFunction(delta: -1) },
                 onCommandRight: { cycleFunction(delta: 1) },
-                onCommandReturn: { Task { await primarySubmit() } },
+                onCommandReturn: {
+                    ImageGenPromptSentenceCase.commitAllPendingFieldEdits()
+                    Task { await primarySubmit() }
+                },
                 onCommandOptionReturn: {
+                    ImageGenPromptSentenceCase.commitAllPendingFieldEdits()
                     Task { await submitGenerateAtQueueHead() }
                     return true
                 },
