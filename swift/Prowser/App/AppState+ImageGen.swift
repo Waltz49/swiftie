@@ -273,10 +273,14 @@ extension AppState {
     func showJobsPane() {
         guard BundleCapabilities.imageGenUIEnabled else { return }
         clearChromeSuppression()
+        if showFloatingJobsPanel {
+            JobsQueueSizePersistence.savePanel(jobsQueueSizeMode, config: config)
+        }
         showFloatingJobsPanel = false
         jobsDisplayMode = .pane
         config.updateSetting("jobs_display_mode", value: JobsDisplayMode.pane.rawValue)
         config.updateSetting("jobs_visible", value: true)
+        jobsQueueSizeMode = JobsQueueSizePersistence.loadPane(config: config)
         revealSidebarColumn(.right)
         noteSidebarLayoutChanged()
         syncJobsPaneGeometry()
@@ -284,9 +288,14 @@ extension AppState {
 
     func showJobsPanel() {
         guard BundleCapabilities.imageGenUIEnabled else { return }
+        if jobsDisplayMode == .pane {
+            JobsQueueSizePersistence.savePane(jobsQueueSizeMode, config: config)
+            config.updateSetting("jobs_pane_compact", value: jobsQueueSizeMode == .strip)
+        }
         config.updateSetting("jobs_visible", value: false)
         jobsDisplayMode = .panel
         config.updateSetting("jobs_display_mode", value: JobsDisplayMode.panel.rawValue)
+        jobsQueueSizeMode = JobsQueueSizePersistence.loadPanel(config: config)
         showFloatingJobsPanel = true
         noteSidebarLayoutChanged()
     }
@@ -556,8 +565,7 @@ extension AppState {
             imageGenQueueChromeRevision += 1
             sidebarLayoutRevision += 1
         }
-        JobsQueueSizePersistence.save(mode, config: config)
-        config.updateSetting("jobs_pane_compact", value: mode == .strip)
+        persistJobsQueueSizeMode(mode)
         syncJobsPaneGeometry(forceRefit: forceRefit)
     }
 
@@ -571,14 +579,26 @@ extension AppState {
         JobsQueueSizePersistence.saveUserAllMultijobHeightLocked(locked, config: config)
     }
 
+    private func persistJobsQueueSizeMode(_ mode: JobsQueueSizeMode) {
+        if showFloatingJobsPanel {
+            JobsQueueSizePersistence.savePanel(mode, config: config)
+        } else {
+            JobsQueueSizePersistence.savePane(mode, config: config)
+            config.updateSetting("jobs_pane_compact", value: mode == .strip)
+        }
+    }
+
     /// Port of Python ``_saved_jobs_pane_size_mode`` + persisted ALL height lock.
     func restoreJobsQueueSizeModeFromConfig() {
         guard BundleCapabilities.imageGenUIEnabled else { return }
-        var mode = JobsQueueSizePersistence.load(config: config)
-        if mode == .all, config.bool(forKey: "jobs_pane_compact", default: false) {
-            mode = .strip
+        let displayMode = JobsDisplayMode.normalize(
+            config.string(forKey: "jobs_display_mode", default: "pane")
+        )
+        if displayMode == .panel {
+            jobsQueueSizeMode = JobsQueueSizePersistence.loadPanel(config: config)
+        } else {
+            jobsQueueSizeMode = JobsQueueSizePersistence.loadPane(config: config)
         }
-        jobsQueueSizeMode = mode
     }
 
     func restoreJobsPaneUserAllMultijobHeightLockFromConfig() {

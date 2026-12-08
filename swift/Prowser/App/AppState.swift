@@ -1043,11 +1043,14 @@ final class AppState {
         }
         let keys = DialogGeometryKey.allPersistedWindowFrameKeyStrings
         let ok = config.removePersistedWindowFrameKeys(keys)
+        if ok {
+            NotificationCenter.default.post(name: .prowserResetPersistedWindowGeometries, object: nil)
+        }
         let result = NSAlert()
         result.alertStyle = ok ? .informational : .critical
         result.messageText = ok ? "Window geometries reset" : "Could not save settings"
         result.informativeText = ok
-            ? "Saved window frames were removed from your profile. Restart open dialogs or reopen them to see defaults."
+            ? "Saved window frames were removed from your profile. Open dialogs were restored to their default size and position."
             : "The geometry keys were cleared in memory but writing settings.json failed. Check disk permissions or free space."
         result.addButton(withTitle: "OK")
         result.runModal()

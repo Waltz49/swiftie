@@ -91,7 +91,8 @@ struct FloatingJobQueuePanelView: View {
             windowIdentifier: "jobs-panel",
             windowTitle: "Job Control",
             alwaysOnTop: appState.jobsPanelAlwaysOnTop,
-            hidesStandardWindowButtons: true
+            hidesStandardWindowButtons: true,
+            defaultPlacement: .mainClientAreaLowerLeft
         )
         .background {
             SceneWindowLifecycleBridge(windowIdentifier: SceneWindowChrome.jobsPanelID) {

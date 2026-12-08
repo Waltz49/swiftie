@@ -98,12 +98,41 @@ enum JobsDisplayMode: String {
 
 @MainActor
 enum JobsQueueSizePersistence {
+    private static let paneModeKey = "jobs_pane_queue_size_mode"
+    private static let panelModeKey = "job_queue_size_mode"
+
+    /// Floating Job Control dialog (⌘J).
+    static func loadPanel(config: AppConfig) -> JobsQueueSizeMode {
+        JobsQueueSizeMode.normalize(config.imageGenString(panelModeKey, default: "all"))
+    }
+
+    static func savePanel(_ mode: JobsQueueSizeMode, config: AppConfig) {
+        config.setImageGenValue(panelModeKey, value: mode.rawValue)
+    }
+
+    /// Sidebar jobs pane (J). Migrates from shared `job_queue_size_mode` + `jobs_pane_compact` when unset.
+    static func loadPane(config: AppConfig) -> JobsQueueSizeMode {
+        let imagegen = config.rawSettings()["imagegen"] as? [String: Any] ?? [:]
+        if let raw = imagegen[paneModeKey] as? String {
+            return JobsQueueSizeMode.normalize(raw)
+        }
+        var mode = loadPanel(config: config)
+        if mode == .all, config.bool(forKey: "jobs_pane_compact", default: false) {
+            mode = .strip
+        }
+        return mode
+    }
+
+    static func savePane(_ mode: JobsQueueSizeMode, config: AppConfig) {
+        config.setImageGenValue(paneModeKey, value: mode.rawValue)
+    }
+
     static func load(config: AppConfig) -> JobsQueueSizeMode {
-        JobsQueueSizeMode.normalize(config.imageGenString("job_queue_size_mode", default: "all"))
+        loadPanel(config: config)
     }
 
     static func save(_ mode: JobsQueueSizeMode, config: AppConfig) {
-        config.setImageGenValue("job_queue_size_mode", value: mode.rawValue)
+        savePanel(mode, config: config)
     }
 
     /// Persisted across sessions: ALL multijob height lock until refit (double-click, green/⌥\\ in ALL, or leaving ALL).

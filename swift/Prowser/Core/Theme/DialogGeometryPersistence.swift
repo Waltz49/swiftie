@@ -1,6 +1,11 @@
 import AppKit
 import SwiftUI
 
+extension Notification.Name {
+    static let prowserResetPersistedWindowGeometries =
+        Notification.Name("prowser.resetPersistedWindowGeometries")
+}
+
 /// Config keys for persisted dialog frames (mirrors Python `*_dialog_geometry` settings).
 enum DialogGeometryKey {
     static let editExifUserComment = "edit_exif_usercomment_dialog_geometry"
@@ -92,6 +97,12 @@ enum DialogGeometryKey {
     ]
 }
 
+/// Where to place a window when no saved frame exists (reset / new profile).
+enum DialogDefaultPlacement: Equatable {
+    /// Lower-left of the main browser client area, inset above the status bar row.
+    case mainClientAreaLowerLeft
+}
+
 /// Save and restore NSWindow frames in profile settings (Swift counterpart to Python `save_dialog_geometry_hex`).
 @MainActor
 enum DialogGeometryPersistence {
@@ -164,6 +175,32 @@ enum DialogGeometryPersistence {
         window.standardWindowButton(.zoomButton)?.isHidden = true
     }
 
+    /// Default outer frame before clamping; `nil` when the main browser is unavailable.
+    static func defaultFrame(
+        placement: DialogDefaultPlacement,
+        size: NSSize,
+        statusBarInset: CGFloat,
+        mainWindow: NSWindow?
+    ) -> NSRect? {
+        guard let mainWindow, let contentView = mainWindow.contentView else { return nil }
+        switch placement {
+        case .mainClientAreaLowerLeft:
+            let bounds = contentView.bounds
+            let inset = max(0, statusBarInset)
+            let localBottomLeading = NSPoint(x: bounds.minX, y: bounds.minY + inset)
+            let screenBottomLeading = mainWindow.convertToScreen(
+                NSRect(origin: localBottomLeading, size: .zero)
+            ).origin
+            let margin: CGFloat = 8
+            return NSRect(
+                x: screenBottomLeading.x + margin,
+                y: screenBottomLeading.y + margin,
+                width: size.width,
+                height: size.height
+            )
+        }
+    }
+
     static func apply(
         to window: NSWindow,
         config: AppConfig,
@@ -172,7 +209,9 @@ enum DialogGeometryPersistence {
         minSize: NSSize,
         nestedInImageGen: Bool = false,
         sizeFallbackKey: String? = nil,
-        floatingPanelChrome: Bool = false
+        floatingPanelChrome: Bool = false,
+        defaultPlacement: DialogDefaultPlacement? = nil,
+        statusBarInset: CGFloat = 0
     ) {
         var mask = window.styleMask
         mask.insert(.resizable)
@@ -202,6 +241,14 @@ enum DialogGeometryPersistence {
                 )
             }
             window.setFrame(rect, display: false)
+        } else if let defaultPlacement,
+                  let proposed = defaultFrame(
+                    placement: defaultPlacement,
+                    size: defaultSize,
+                    statusBarInset: statusBarInset,
+                    mainWindow: BrowserWindowIdentity.resolveMainBrowserWindow()
+                  ) {
+            window.setFrame(clampFrame(proposed, minSize: minSize), display: false)
         } else {
             window.setContentSize(defaultSize)
             window.center()
@@ -335,6 +382,7 @@ struct DialogWindowGeometryConfigurator: NSViewRepresentable {
     var hidesStandardWindowButtons = false
     /// Nested editors must not resize the dialog that presented them.
     var onlyWhenSheet = false
+    var defaultPlacement: DialogDefaultPlacement?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(appState: appState)
@@ -450,7 +498,9 @@ struct DialogWindowGeometryConfigurator: NSViewRepresentable {
                     minSize: NSSize(width: settings.minWidth, height: settings.minHeight),
                     nestedInImageGen: settings.nestedInImageGen,
                     sizeFallbackKey: settings.sizeFallbackKey,
-                    floatingPanelChrome: settings.hidesStandardWindowButtons && configureChrome
+                    floatingPanelChrome: settings.hidesStandardWindowButtons && configureChrome,
+                    defaultPlacement: settings.defaultPlacement,
+                    statusBarInset: appState.effectiveStatusBarHeight
                 )
                 if persistGeometry {
                     installObservers(for: window, settings: settings)
@@ -508,8 +558,37 @@ struct DialogWindowGeometryConfigurator: NSViewRepresentable {
                         self.persist(window: window, immediate: true)
                     }
                 },
+                NotificationCenter.default.addObserver(
+                    forName: .prowserResetPersistedWindowGeometries,
+                    object: nil,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let window else { return }
+                        self.reset(window: window, settings: settings)
+                    }
+                },
             ]
             configuredWindows[id] = config
+        }
+
+        private func reset(window: NSWindow, settings: DialogWindowGeometryConfigurator) {
+            guard let appState else { return }
+            let id = ObjectIdentifier(window)
+            saveTasks[id]?.cancel()
+            saveTasks.removeValue(forKey: id)
+            DialogGeometryPersistence.apply(
+                to: window,
+                config: appState.config,
+                key: settings.configKey,
+                defaultSize: NSSize(width: settings.defaultWidth, height: settings.defaultHeight),
+                minSize: NSSize(width: settings.minWidth, height: settings.minHeight),
+                nestedInImageGen: settings.nestedInImageGen,
+                sizeFallbackKey: settings.sizeFallbackKey,
+                floatingPanelChrome: settings.hidesStandardWindowButtons,
+                defaultPlacement: settings.defaultPlacement,
+                statusBarInset: appState.effectiveStatusBarHeight
+            )
         }
 
         private func scheduleSave(for window: NSWindow) {
@@ -551,7 +630,8 @@ extension View {
         windowTitle: String? = nil,
         alwaysOnTop: Bool? = nil,
         hidesStandardWindowButtons: Bool = false,
-        onlyWhenSheet: Bool = false
+        onlyWhenSheet: Bool = false,
+        defaultPlacement: DialogDefaultPlacement? = nil
     ) -> some View {
         background(
             DialogWindowGeometryConfigurator(
@@ -566,7 +646,8 @@ extension View {
                 windowTitle: windowTitle,
                 alwaysOnTop: alwaysOnTop,
                 hidesStandardWindowButtons: hidesStandardWindowButtons,
-                onlyWhenSheet: onlyWhenSheet
+                onlyWhenSheet: onlyWhenSheet,
+                defaultPlacement: defaultPlacement
             )
         )
     }
