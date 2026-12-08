@@ -385,7 +385,7 @@ Options:
   --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
   --reg                   Register this .app as the default opener for jpg, jpeg, png, webp
   --fda                   After build: reset TCC + open FDA Settings (no clipboard/dialog)
-  --install PATH          Copy signed .app to PATH (e.g. /Applications/swift-prowser.app) for a stable FDA target
+  --install               Copy signed .app to /Applications/swift-prowser.app for a stable FDA target
   --nerb                  Embed profile /tmp/nerb (same as -p /tmp/nerb at launch)
   -v, -vv                 Pass verbosity through to \`swift build\`
   -h, --help              Show this help
@@ -442,8 +442,8 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --install)
-            INSTALL_APP_PATH="$2"
-            shift 2
+            INSTALL_APP_PATH="/Applications/swift-prowser.app"
+            shift
             ;;
         --version)
             if [[ $# -lt 2 ]]; then
@@ -641,7 +641,7 @@ echo "Privacy:"
 echo "  Full Disk Access is manual: System Settings → Privacy & Security → Full Disk Access → +"
 echo "  Choose this .app (listed as swift-prowser). Re-add after rebuild if access stops working."
 echo "  Helper:  $SWIFT_ROOT/Scripts/fda_walkthrough.sh --app \"$OUTPUT\" --reset"
-echo "  Or:      $SWIFT_ROOT/Scripts/build_app.sh --fda [--install /Applications/swift-prowser.app]"
+echo "  Or:      $SWIFT_ROOT/Scripts/build_app.sh --fda [--install]"
 echo ""
 
 if [[ "$FDA_WALKTHROUGH" -eq 1 ]]; then
