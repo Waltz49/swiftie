@@ -35,7 +35,8 @@ enum FileTreeFilter {
     private static var debounceTask: Task<Void, Never>?
     private static var pendingDiscoveryPaths: Set<String> = []
     private static var expandedDirectoryPaths: Set<String> = []
-    private static var fileTreePaneVisible = true
+    /// Outline is in the sidebar hierarchy (thumbnail/list); independent of T-pane collapse.
+    private static var fileTreePaneMounted = true
     private static var expandableChildCache: [String: Bool] = [:]
     /// While ⌘↩ expand is running, `priority_paths` may list parents not yet deep-checked.
     private static var expandPriorityBypassActive = false
@@ -52,8 +53,8 @@ enum FileTreeFilter {
         expandedDirectoryPaths = paths
     }
 
-    static func setFileTreePaneVisible(_ visible: Bool) {
-        fileTreePaneVisible = visible
+    static func setFileTreePaneMounted(_ mounted: Bool) {
+        fileTreePaneMounted = mounted
     }
 
     static func noteDirectoryDiscoveryResult(at path: String, hasImages: Bool) {
@@ -243,7 +244,7 @@ enum FileTreeFilter {
     }
 
     private static func discoveryChecksAllowed(path: String, appState: AppState) -> Bool {
-        guard fileTreePaneVisible else { return false }
+        guard fileTreePaneMounted else { return false }
         let norm = standardizedPath(path)
         if priorityPaths.contains(norm) { return true }
         for priority in priorityPaths {

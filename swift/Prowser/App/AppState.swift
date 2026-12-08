@@ -251,6 +251,9 @@ final class AppState {
     let renameStatusManager: RenameStatusManager
     weak var thumbnailGridHost: ThumbnailGridNSView?
     weak var fileTreeOutlineView: FileTreeOutlineView?
+    /// AppKit file-tree owner survives SwiftUI zero-size wrapper replacement.
+    @ObservationIgnored
+    var retainedFileTreeCoordinator: FileTreeView.Coordinator?
     weak var browseImageHost: BrowseImageNSView?
     let browseImageTransforms = BrowseImageSessionTransformStore()
     weak var listViewHost: ImageListNSView?
@@ -1554,9 +1557,18 @@ final class AppState {
             configKey: "file_tree_visible",
             visible: !wasVisible
         )
+        let highlightSynced = fileTreeActiveImageHighlightSynced()
         if !wasVisible {
-            revealFileTreeFocusedOnActiveImage()
+            if highlightSynced {
+                requestFileTreeFocus()
+            } else {
+                revealFileTreeFocusedOnActiveImage()
+            }
         }
+    }
+
+    func fileTreeActiveImageHighlightSynced() -> Bool {
+        fileTreeOutlineView?.coordinator?.activeImageHighlightIsSyncedWithTree() ?? false
     }
 
     func showFileTree() {

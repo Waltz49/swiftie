@@ -6,7 +6,12 @@ struct FileTreeView: NSViewRepresentable {
     @Environment(AppState.self) private var appState
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(appState: appState)
+        if let retained = appState.retainedFileTreeCoordinator {
+            return retained
+        }
+        let coordinator = Coordinator(appState: appState)
+        appState.retainedFileTreeCoordinator = coordinator
+        return coordinator
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -14,6 +19,25 @@ struct FileTreeView: NSViewRepresentable {
         tabStop.role = .tree
         tabStop.appState = appState
         appState.mainWindowTreeTabStop = tabStop
+
+        if let outline = context.coordinator.outlineView,
+           let scrollView = outline.enclosingScrollView {
+            scrollView.removeFromSuperview()
+            scrollView.translatesAutoresizingMaskIntoConstraints = false
+            tabStop.addSubview(scrollView)
+            NSLayoutConstraint.activate([
+                scrollView.leadingAnchor.constraint(equalTo: tabStop.leadingAnchor),
+                scrollView.trailingAnchor.constraint(equalTo: tabStop.trailingAnchor),
+                scrollView.topAnchor.constraint(equalTo: tabStop.topAnchor),
+                scrollView.bottomAnchor.constraint(equalTo: tabStop.bottomAnchor),
+            ])
+            context.coordinator.tabStopView = tabStop
+            appState.fileTreeOutlineView = outline
+            context.coordinator.restoreSavedScrollPosition()
+            MainWindowKeyViewLoop.sync(appState: appState)
+            context.coordinator.focusTreeIfRequested()
+            return tabStop
+        }
 
         let scrollView = FileTreeScrollView()
         scrollView.hasVerticalScroller = true
@@ -67,6 +91,7 @@ struct FileTreeView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ tabStop: NSView, coordinator: Coordinator) {
+        guard coordinator.tabStopView === tabStop else { return }
         coordinator.persistPresentationStateBeforeDismantle()
         if coordinator.outlineView === coordinator.appState.fileTreeOutlineView {
             coordinator.appState.fileTreeOutlineView = nil
@@ -82,10 +107,9 @@ struct FileTreeView: NSViewRepresentable {
         // Retrigger sync when the thumbnail/list active image moves (pre–tree-performance `updateNSView` hook).
         _ = appState.fileData.currentImagePath
         _ = appState.fileTreeSyncActiveImageToken
-        let treePaneContentVisible = appState.effectiveLeftSidebarVisible
-            && appState.config.bool(forKey: "file_tree_visible", default: true)
-        FileTreeFilter.setFileTreePaneVisible(treePaneContentVisible)
-        context.coordinator.updateTreePaneContentVisibility(treePaneContentVisible)
+        FileTreeFilter.setFileTreePaneMounted(appState.fileTreePaneMounted)
+        let treePaneExpanded = appState.fileTreePaneExpanded
+        context.coordinator.updateTreePaneContentVisibility(treePaneExpanded)
         context.coordinator.syncSelectionIfNeeded()
         context.coordinator.syncToActiveImageIfRequested()
         context.coordinator.focusTreeIfRequested()
@@ -109,8 +133,8 @@ struct FileTreeView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDelegate, NSOutlineViewDataSource {
         let appState: AppState
-        weak var outlineView: FileTreeOutlineView?
-        weak var tabStopView: MainWindowTabFocusStopView?
+        var outlineView: FileTreeOutlineView?
+        var tabStopView: MainWindowTabFocusStopView?
         private var roots: [FileTreeNode] = []
         private var excludedPaths: [String] = []
         fileprivate var rootPaths: [String] = []
@@ -175,17 +199,22 @@ struct FileTreeView: NSViewRepresentable {
             guard appState.fileTreeSyncActiveImageToken != lastSyncActiveImageToken else { return }
             let imagePath = appState.fileData.currentImagePath
             let directory = directoryToHighlightForTreeSync()
-            if appState.fileTreeSavedScrollOrigin != nil,
-               treeHighlightAlreadySynced(imagePath: imagePath, directory: directory) {
+            if treeHighlightAlreadySynced(imagePath: imagePath, directory: directory) {
                 lastSyncActiveImageToken = appState.fileTreeSyncActiveImageToken
-                restoreSavedScrollPosition()
+                if treePaneContentVisible {
+                    restoreSavedScrollPosition()
+                }
                 return
             }
             lastSyncActiveImageToken = appState.fileTreeSyncActiveImageToken
             lastSyncedDirectory = nil
             lastSyncedImagePath = nil
             lastExpandedHighlightDirectory = nil
-            syncSelection(retryCount: 0, force: true)
+            syncSelection(
+                retryCount: 0,
+                force: true,
+                scrollSelectionIntoView: treePaneContentVisible
+            )
         }
 
         func collapseUIIfRequested() {
@@ -474,18 +503,29 @@ struct FileTreeView: NSViewRepresentable {
             return current
         }
 
-        /// Port of `highlight_current_file` pane visibility guard.
+        /// Sync while clipped (mounted) so T-show does not replay expand/highlight work.
         private func treeHighlightSyncAllowed() -> Bool {
-            appState.effectiveLeftSidebarVisible
-                && appState.config.bool(forKey: "file_tree_visible", default: true)
+            appState.fileTreePaneMounted
+        }
+
+        /// Public for `AppState.toggleFileTree` fast show path.
+        func activeImageHighlightIsSyncedWithTree() -> Bool {
+            treeHighlightAlreadySynced(
+                imagePath: appState.fileData.currentImagePath,
+                directory: directoryToHighlightForTreeSync()
+            )
         }
 
         private func scheduleDebouncedHighlightSync(retryCount: Int = 0) {
             highlightSyncRetryCount = retryCount
             pendingHighlightSync?.cancel()
+            let scrollIntoView = treePaneContentVisible
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                self.syncSelection(retryCount: self.highlightSyncRetryCount)
+                self.syncSelection(
+                    retryCount: self.highlightSyncRetryCount,
+                    scrollSelectionIntoView: scrollIntoView
+                )
             }
             pendingHighlightSync = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)

@@ -95,6 +95,7 @@ struct ProwserMainSplitView<Left: View, Center: View, Right: View>: NSViewRepres
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSSplitViewDelegate {
         var parent: ProwserMainSplitView
         weak var splitView: NSSplitView?

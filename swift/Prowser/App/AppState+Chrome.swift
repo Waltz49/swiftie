@@ -199,6 +199,17 @@ extension AppState {
         }
     }
 
+    /// File tree `NSOutlineView` stays mounted (zero-height when T-collapsed).
+    var fileTreePaneMounted: Bool {
+        SidebarPaneSplitModel.leftMountedPaneVisibility(appState: self)[0]
+    }
+
+    /// File tree body is shown (not T-collapsed) in a visible left column.
+    var fileTreePaneExpanded: Bool {
+        effectiveLeftSidebarVisible
+            && config.bool(forKey: "file_tree_visible", default: true)
+    }
+
     /// True when at least one left sidebar pane is open.
     var leftSidebarPaneActive: Bool {
         if BundleCapabilities.chatUIEnabled,
@@ -463,6 +474,7 @@ extension AppState {
     }
 
     func onSidebarPaneToggled(side: SidebarSplitSide, paneIndex: Int, nowVisible: Bool) {
+        let priorMainContentLayout = targetChromeLayoutSnapshot()
         if side == .left, nowVisible, paneIndex != 2,
            config.bool(forKey: "chat_visible", default: false) {
             config.updateSetting("chat_visible", value: false)
@@ -470,10 +482,10 @@ extension AppState {
         if nowVisible {
             revealSidebarColumn(side)
         }
-        noteSidebarLayoutChanged()
+        noteSidebarLayoutChanged(priorMainContentLayout: priorMainContentLayout)
     }
 
-    func noteSidebarLayoutChanged() {
+    func noteSidebarLayoutChanged(priorMainContentLayout: ChromeLayoutSnapshot? = nil) {
         if !chromeSuppressed {
             config.updateSetting("left_sidebar_visible", value: leftSidebarPaneActive)
             config.updateSetting("right_sidebar_visible", value: rightSidebarPaneActive)
@@ -481,7 +493,18 @@ extension AppState {
         // Pane sizes are persisted only by user drag / fit (Python `_on_splitter_moved`,
         // `_resize_pane_to_height`); show/hide relayouts from the saved sizes.
         sidebarLayoutRevision += 1
-        notifyMainContentLayoutChanged()
+        let after = targetChromeLayoutSnapshot()
+        let shouldNotifyMain: Bool
+        if let priorMainContentLayout {
+            shouldNotifyMain = priorMainContentLayout != after
+        } else {
+            shouldNotifyMain = true
+        }
+        if shouldNotifyMain {
+            notifyMainContentLayoutChanged()
+        } else {
+            MainWindowKeyViewLoop.sync(appState: self)
+        }
     }
 
     func notifyMainContentLayoutChanged() {
@@ -494,6 +517,7 @@ extension AppState {
     }
 
     func setLeftSidebarPaneVisible(configKey: String, visible: Bool) {
+        let priorMainContentLayout = targetChromeLayoutSnapshot()
         clearChromeSuppression()
         if visible, configKey != "chat_visible",
            config.bool(forKey: "chat_visible", default: false) {
@@ -501,7 +525,7 @@ extension AppState {
         }
         config.updateSetting(configKey, value: visible)
         if visible { revealSidebarColumn(.left) }
-        noteSidebarLayoutChanged()
+        noteSidebarLayoutChanged(priorMainContentLayout: priorMainContentLayout)
     }
 
     func revealSidebarColumn(_ side: SidebarSplitSide) {
