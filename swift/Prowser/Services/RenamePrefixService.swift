@@ -412,6 +412,11 @@ final class RenamePrefixService {
         let prepTotal = 100
         let progress = ProgressPanelController(title: "Rename Files", labelText: "Preparing rename...", maximum: prepTotal)
         progress.show()
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer {
+            appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+            appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+        }
 
         func updateProgress(_ current: Int, _ total: Int, _ message: String, _ phaseStart: Int, _ phaseEnd: Int) {
             let value = total > 0 ? phaseStart + (phaseEnd - phaseStart) * current / total : phaseStart

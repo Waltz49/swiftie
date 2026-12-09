@@ -56,6 +56,8 @@ enum CachePrepopulatorService {
             throttleProgressUpdates: false
         )
         panel.show()
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         let progressStartedAt = Date()
 
         // Phase 1: recursive scan, or caller-supplied paths.

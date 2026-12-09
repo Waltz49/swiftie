@@ -269,7 +269,7 @@ actor ThumbnailCache {
         _ = await generateThumbnailResult(
             for: imagePath,
             size: size,
-            priority: .default,
+            priority: .background,
             queueOrder: ThumbnailQueueOrdering.background
         )
         return isThumbnailSatisfiedOnDisk(for: imagePath, size: size)

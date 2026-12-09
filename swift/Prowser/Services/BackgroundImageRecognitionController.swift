@@ -15,7 +15,7 @@ final class BackgroundImageRecognitionController {
 
     private var priorityDirectory: String?
     private var workKindRotation = 0
-    private var foregroundSuspendDepth = 0
+    private var backgroundIdleSuspendDepth = 0
     private var batchGeneration = 0
 
     private(set) var isProcessing = false
@@ -56,7 +56,7 @@ final class BackgroundImageRecognitionController {
     private var facePathsExaminedSinceFind = 0
     private var clipPathsExaminedSinceFind = 0
     private var cnnPathsExaminedSinceFind = 0
-    private static let idleScanBackoffSeconds: UInt64 = 30
+    private static let idleScanBackoffSeconds: UInt64 = 120
     private var lastIdleSkipLogTime: Date?
     private var pendingThumbnailBatchStartOffset = 0
     private var pendingThumbnailBatchPathCount = 0
@@ -65,6 +65,7 @@ final class BackgroundImageRecognitionController {
 
     func bind(_ appState: AppState) {
         self.appState = appState
+        FaceGatheringCoordinator.backgroundIdleController = self
         installActivityMonitor()
         let bag = EventBusSubscriptionBag(bus: appState.eventBus)
         bag.subscribe(.directoryChanged) { [weak self] event in
@@ -211,13 +212,22 @@ final class BackgroundImageRecognitionController {
         appState?.eventBus.emit(.backgroundIndexingStateChanged)
     }
 
-    func suspendForForegroundSearch() {
-        foregroundSuspendDepth += 1
+    /// Suspend idle batches while foreground search or other long cache-touching work runs.
+    func suspendBackgroundIdleProcessing() {
+        backgroundIdleSuspendDepth += 1
         cancelBatch()
     }
 
+    func resumeBackgroundIdleProcessing() {
+        backgroundIdleSuspendDepth = max(0, backgroundIdleSuspendDepth - 1)
+    }
+
+    func suspendForForegroundSearch() {
+        suspendBackgroundIdleProcessing()
+    }
+
     func resumeAfterForegroundSearch() {
-        foregroundSuspendDepth = max(0, foregroundSuspendDepth - 1)
+        resumeBackgroundIdleProcessing()
     }
 
     /// Match Python `IdleDetector.eventFilter` (key/mouse press only — not scroll).
@@ -315,11 +325,11 @@ final class BackgroundImageRecognitionController {
         }
         let directories = targetDirectories(appState: appState)
 
-        guard foregroundSuspendDepth == 0 else {
+        guard backgroundIdleSuspendDepth == 0 else {
             await maybeLogIdleSkip(
                 appState: appState,
                 directories: directories,
-                reason: "foreground search active"
+                reason: "background idle suspended (competing work)"
             )
             return
         }
@@ -366,7 +376,7 @@ final class BackgroundImageRecognitionController {
                 }
                 return
             case .clip, .cnn:
-                guard let batch = collectFeatureBatch(
+                guard let batch = await collectFeatureBatch(
                     appState: appState,
                     directories: directories,
                     kind: kind
@@ -385,7 +395,7 @@ final class BackgroundImageRecognitionController {
                 }
                 return
             case .face:
-                guard let batch = collectFaceBatch(appState: appState, directories: directories) else {
+                guard let batch = await collectFaceBatch(appState: appState, directories: directories) else {
                     continue
                 }
                 workKindRotation = (workKindRotation + offset + 1) % kinds.count
@@ -420,7 +430,7 @@ final class BackgroundImageRecognitionController {
     private func idleSkipDetail(appState: AppState, directories: [String]) async -> IdleSkipDetail {
         let folderCount = directories.count
         var detail = "no uncached work in scan scope (\(folderCount) folders)"
-        let paths = cachedIdleScanPaths(appState: appState, directories: directories)
+        let paths = await cachedIdleScanPaths(appState: appState, directories: directories)
         guard !paths.isEmpty else {
             return IdleSkipDetail(summary: detail + "; 0 image paths in scope", imagePaths: [])
         }
@@ -474,7 +484,12 @@ final class BackgroundImageRecognitionController {
             "Background - Scan scope — \(scanRoots.count) folders (includes subfolders depth \(TimingConstants.backgroundIdleScanSubfolderDepth)):"
         )
 
-        let paths = imagePaths ?? cachedIdleScanPaths(appState: appState, directories: directories)
+        let paths: [String]
+        if let imagePaths {
+            paths = imagePaths
+        } else {
+            paths = await cachedIdleScanPaths(appState: appState, directories: directories)
+        }
         let thumbSize = Self.backgroundGatherThumbnailSize
         let countThumbnails = gatherThumbnailsActive(appState: appState)
         let diskIndex = countThumbnails && !paths.isEmpty
@@ -610,7 +625,7 @@ final class BackgroundImageRecognitionController {
     private func collectThumbnailBatch(appState: AppState, directories: [String]) async -> [String]? {
         let batchSize = idleBackgroundBatchSize()
         let thumbSize = Self.backgroundGatherThumbnailSize
-        let allPaths = cachedIdleScanPaths(appState: appState, directories: directories)
+        let allPaths = await cachedIdleScanPaths(appState: appState, directories: directories)
         guard !allPaths.isEmpty else { return nil }
         let diskIndex = await appState.thumbnailCache.diskThumbnailIndex()
 
@@ -656,7 +671,7 @@ final class BackgroundImageRecognitionController {
         appState: AppState,
         directories: [String],
         kind: BackgroundWorkKind
-    ) -> [String]? {
+    ) async -> [String]? {
         let isClip = kind == .clip
         if isClip {
             if clipDirectoryFullyWarm { return nil }
@@ -667,7 +682,7 @@ final class BackgroundImageRecognitionController {
         }
 
         let batchSize = idleBackgroundBatchSize()
-        let allPaths = cachedIdleScanPaths(appState: appState, directories: directories)
+        let allPaths = await cachedIdleScanPaths(appState: appState, directories: directories)
         guard !allPaths.isEmpty else { return nil }
 
         var collected: [String] = []
@@ -720,12 +735,12 @@ final class BackgroundImageRecognitionController {
         return collected.isEmpty ? nil : collected
     }
 
-    private func collectFaceBatch(appState: AppState, directories: [String]) -> [String]? {
+    private func collectFaceBatch(appState: AppState, directories: [String]) async -> [String]? {
         if faceDirectoryFullyWarm {
             return nil
         }
         let batchSize = idleBackgroundBatchSize()
-        let allPaths = cachedIdleScanPaths(appState: appState, directories: directories)
+        let allPaths = await cachedIdleScanPaths(appState: appState, directories: directories)
         guard !allPaths.isEmpty else { return nil }
 
         var collected: [String] = []
@@ -766,27 +781,32 @@ final class BackgroundImageRecognitionController {
         deduplicatedScanRoots(directories).sorted().joined(separator: "\u{0}")
     }
 
-    private func cachedIdleScanPaths(appState: AppState, directories: [String]) -> [String] {
+    private func cachedIdleScanPaths(appState: AppState, directories: [String]) async -> [String] {
         let key = idleScanDirectoriesCacheKey(directories: directories)
         if key == idleScanPathListKey {
             return idleScanPathList
         }
-        var allPaths: [String] = []
-        var seenPaths = Set<String>()
+        let scanRoots = deduplicatedScanRoots(directories)
+        let extensions = appState.config.imageExtensions
         let subfolderDepth = TimingConstants.backgroundIdleScanSubfolderDepth
-        for directory in directories {
-            let scanned = DirectoryScanner.scanDirectoryRecursive(
-                at: directory,
-                extensions: appState.config.imageExtensions,
-                filterPattern: "*",
-                maxDepth: subfolderDepth
-            )
-            for path in scanned {
-                let norm = URL(fileURLWithPath: path).standardizedFileURL.path
-                guard seenPaths.insert(norm).inserted else { continue }
-                allPaths.append(norm)
+        let allPaths = await Task.detached(priority: .utility) {
+            var paths: [String] = []
+            var seenPaths = Set<String>()
+            for directory in scanRoots {
+                let scanned = DirectoryScanner.scanDirectoryRecursive(
+                    at: directory,
+                    extensions: extensions,
+                    filterPattern: "*",
+                    maxDepth: subfolderDepth
+                )
+                for path in scanned {
+                    let norm = URL(fileURLWithPath: path).standardizedFileURL.path
+                    guard seenPaths.insert(norm).inserted else { continue }
+                    paths.append(norm)
+                }
             }
-        }
+            return paths
+        }.value
         idleScanPathList = allPaths
         idleScanPathListKey = key
         faceGatherScanOffset = 0
@@ -845,7 +865,7 @@ final class BackgroundImageRecognitionController {
         let shouldCancel: () -> Bool = { [weak self] in
             guard let self else { return true }
             return generation != self.batchGeneration
-                || self.foregroundSuspendDepth > 0
+                || self.backgroundIdleSuspendDepth > 0
                 || !self.isIdle()
                 || Task.isCancelled
         }
@@ -907,7 +927,7 @@ final class BackgroundImageRecognitionController {
         let shouldCancel: () -> Bool = { [weak self] in
             guard let self else { return true }
             return generation != self.batchGeneration
-                || self.foregroundSuspendDepth > 0
+                || self.backgroundIdleSuspendDepth > 0
                 || !self.isIdle()
                 || Task.isCancelled
         }
@@ -952,9 +972,6 @@ final class BackgroundImageRecognitionController {
         setProcessing(true)
         var processedCount = 0
         defer {
-            if generation == batchGeneration {
-                appState.faceCache.flushIndex()
-            }
             finishBackgroundBatch(
                 appState: appState,
                 logKind: logKind,
@@ -967,38 +984,31 @@ final class BackgroundImageRecognitionController {
         let shouldCancel: () -> Bool = { [weak self] in
             guard let self else { return true }
             return generation != self.batchGeneration
-                || self.foregroundSuspendDepth > 0
+                || self.backgroundIdleSuspendDepth > 0
                 || !self.isIdle()
                 || Task.isCancelled
         }
 
         let profile = appState.config.profilePaths
-        guard FaceEngine.loadModelsIfNeeded(profile: profile) else { return }
-
-        var skippedAlreadyCached = 0
-        for path in paths {
-            if shouldCancel() { return }
-            if appState.faceCache.hasCachedFaces(imagePath: path) {
-                skippedAlreadyCached += 1
-                continue
-            }
-            let detections = FaceEngine.encodeFacesFromPath(path, profile: profile)
-            let encodings = detections.map(\.encoding)
-            var fileMtime: Double?
-            var fileSize: Int?
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-               let modified = attrs[.modificationDate] as? Date,
-               let size = attrs[.size] as? Int {
-                fileMtime = modified.timeIntervalSince1970
-                fileSize = size
-            }
-            appState.faceCache.setEncodings(
-                imagePath: path,
-                encodings: encodings,
-                mtime: fileMtime,
-                size: fileSize
+        let faceCache = appState.faceCache
+        let extensions = appState.config.imageExtensions
+        let pathsCopy = paths
+        let work = Task(priority: .utility) {
+            FaceScanRunner.runScan(
+                profile: profile,
+                faceCache: faceCache,
+                rootDirectory: "",
+                maxDepth: 0,
+                imagePaths: pathsCopy,
+                imageExtensions: extensions,
+                progress: { _, _, _, _, _ in },
+                shouldCancel: shouldCancel
             )
-            processedCount += 1
+        }
+        processedCount = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
         }
         if appState.config.bool(forKey: "debug_mode") {
             let endOffset = pendingFaceBatchPathCount > 0
@@ -1006,7 +1016,7 @@ final class BackgroundImageRecognitionController {
                 : 0
             BackgroundIdleProcessingLog.logEvent(
                 logFileURL: appState.sessionViewLogURL,
-                "Background - Face batch cursor \(pendingFaceBatchStartOffset)→\(endOffset) of \(pendingFaceBatchPathCount); \(processedCount) new, \(skippedAlreadyCached) already cached"
+                "Background - Face batch cursor \(pendingFaceBatchStartOffset)→\(endOffset) of \(pendingFaceBatchPathCount); \(processedCount) new encodings"
             )
         }
     }

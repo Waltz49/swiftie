@@ -33,14 +33,43 @@ enum StatusBarMenus {
     }
 
     static func showFileCountMenu(appState: AppState, relativeTo view: NSView) {
-        guard BackgroundImageRecognitionController.indexingAvailable(appState: appState) else { return }
+        let bg = appState.backgroundImageRecognition
+        let indexingModels = BackgroundImageRecognitionController.indexingAvailable(appState: appState)
+        let clipOn = appState.config.bool(forKey: "background_clip_enabled", default: false) && indexingModels
+        let thumbsOn = appState.config.bool(forKey: "background_clip_gather_thumbnails", default: true)
+        let facesOn = appState.config.bool(forKey: "background_clip_extract_faces", default: false)
+            && FaceRecognitionCapabilities.faceFeaturesAvailable(profile: appState.config.profilePaths)
+            && FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions)
+        guard indexingModels || thumbsOn || facesOn else { return }
         let menu = NSMenu()
-        let enabled = appState.config.bool(forKey: "background_clip_enabled", default: false)
-        let title = enabled ? "Turn off Background Extracts" : "Turn on Background Extracts"
-        let item = makeAction(title: title, handler: {
-            appState.backgroundImageRecognition.setEnabled(!enabled)
-        })
-        menu.addItem(item)
+        if indexingModels {
+            let title = clipOn ? "Turn off Background CLIP/CNN Extracts" : "Turn on Background CLIP/CNN Extracts"
+            menu.addItem(makeAction(title: title, handler: {
+                bg.setEnabled(!clipOn)
+            }))
+        }
+        if thumbsOn {
+            menu.addItem(makeAction(title: "Turn off Idle Thumbnail Gather", handler: {
+                bg.setGatherThumbnails(false)
+            }))
+        } else {
+            menu.addItem(makeAction(title: "Turn on Idle Thumbnail Gather", handler: {
+                bg.setGatherThumbnails(true)
+            }))
+        }
+        if FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions),
+           FaceRecognitionCapabilities.faceFeaturesAvailable(profile: appState.config.profilePaths) {
+            if facesOn {
+                menu.addItem(makeAction(title: "Turn off Idle Face Gather", handler: {
+                    bg.setExtractFaces(false)
+                }))
+            } else {
+                menu.addItem(makeAction(title: "Turn on Idle Face Gather", handler: {
+                    bg.setExtractFaces(true)
+                }))
+            }
+        }
+        guard !menu.items.isEmpty else { return }
         popUp(menu, relativeTo: view)
     }
 

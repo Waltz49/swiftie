@@ -184,8 +184,11 @@ struct CacheSettingsTab: View {
 
     private func clearThumbnails() {
         guard confirm("Clear Thumbnail Cache", "This will clear only the thumbnail cache.") else { return }
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         let removed = CacheManagementService.clearThumbnailCache(paths: appState.config.profilePaths)
         appState.refreshThumbnailsAfterDiskCacheMutation()
+        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
         statusMessage = "Removed \(removed) cached thumbnails."
         refreshTotals()
     }
@@ -195,7 +198,10 @@ struct CacheSettingsTab: View {
             "Clear Face Cache",
             "Clear cached face encodings (for Search for Known Person) and face sample thumbnails (Settings → Face Recognition tab)."
         ) else { return }
-        CacheManagementService.clearFaceCache(paths: appState.config.profilePaths)
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
+        appState.faceCache.clearAll()
+        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
         statusMessage = "Cleared face cache and sample thumbnails."
         refreshTotals()
     }
@@ -205,12 +211,15 @@ struct CacheSettingsTab: View {
             "Clear Image Recognition Cache",
             "This will clear all cached CNN and CLIP feature data. Downloaded search models are not removed. Features will be recalculated as needed, which may temporarily slow similarity searches."
         ) else { return }
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         do {
             let removed = try CacheManagementService.clearImageRecognitionCache(
                 paths: appState.config.profilePaths,
                 includeDownloadedModels: false
             )
             appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
+            appState.backgroundImageRecognition.noteIdleScanScopeChanged()
             reloadIndexingAvailability()
             statusMessage = "Cleared image recognition cache (\(removed) entries)."
             refreshTotals()
@@ -222,6 +231,7 @@ struct CacheSettingsTab: View {
     private func scrubCaches() {
         guard !isScrubbing else { return }
         isScrubbing = true
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
 
         let progress = ProgressPanelController(
             title: "Scrubbing",
@@ -235,6 +245,8 @@ struct CacheSettingsTab: View {
             defer {
                 progress.close()
                 isScrubbing = false
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
             }
 
             progress.update(value: 5, label: "Preparing…")
@@ -284,9 +296,12 @@ struct CacheSettingsTab: View {
             "Clear All Caches",
             "This will clear thumbnail, metadata, and image recognition feature caches. Downloaded search models are not removed. Caches will rebuild as needed, which may temporarily slow performance."
         ) else { return }
+        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         let removed = CacheManagementService.clearAllCaches(paths: appState.config.profilePaths)
         appState.refreshThumbnailsAfterDiskCacheMutation()
         appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
+        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
         reloadIndexingAvailability()
         statusMessage = "Cleared \(removed) cache entries."
         refreshTotals()

@@ -395,6 +395,12 @@ final class AppState {
         imageGen.ensureHeldJobsVisibleInPanel = { [weak self] in
             self?.setJobsShowHeldJobs(true)
         }
+        imageGen.suspendBackgroundIdleProcessing = { [weak self] in
+            self?.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        }
+        imageGen.resumeBackgroundIdleProcessing = { [weak self] in
+            self?.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+        }
         exifOperations.bind(self)
         searchOperations.bind(self)
         backgroundImageRecognition.bind(self)

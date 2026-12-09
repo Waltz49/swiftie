@@ -24,7 +24,6 @@ enum TimingConstants {
     /// Force-dismiss graphic button tooltips if hover-exit handling misses (stuck tooltip safety net).
     static let graphicButtonTooltipMaxVisibleSeconds: TimeInterval = 5
     /// Idle before background CLIP/CNN indexing (`BACKGROUND_CLIP_IDLE_TIMEOUT_SECONDS` is 5 in Python).
-    /// Temporarily 10s for easier idle-background testing.
     static let backgroundClipIdleSeconds: TimeInterval = 5
     /// Max images per idle batch shortly after the user stops interacting.
     static let backgroundClipBatchSize = 54

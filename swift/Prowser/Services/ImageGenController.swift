@@ -114,6 +114,23 @@ final class ImageGenController {
 
     var onDeferredQuitComplete: (() -> Void)?
 
+    var suspendBackgroundIdleProcessing: (() -> Void)?
+    var resumeBackgroundIdleProcessing: (() -> Void)?
+    private var backgroundIdleSuspendedForGeneration = false
+
+    fileprivate func syncBackgroundIdleSuspendForGeneration() {
+        let busy = isProcessing || generationWorkerActive() || isRunning()
+        if busy {
+            if !backgroundIdleSuspendedForGeneration {
+                backgroundIdleSuspendedForGeneration = true
+                suspendBackgroundIdleProcessing?()
+            }
+        } else if backgroundIdleSuspendedForGeneration {
+            backgroundIdleSuspendedForGeneration = false
+            resumeBackgroundIdleProcessing?()
+        }
+    }
+
     var isEnabled: Bool {
         guard BundleCapabilities.imageGenUIEnabled else { return false }
         if registry.isAvailable { return true }
@@ -972,6 +989,7 @@ final class ImageGenController {
         pendingValues = [:]
         copyBatchCancelled = false
         pendingCancelJobID = ""
+        syncBackgroundIdleSuspendForGeneration()
     }
 
     /// Status-bar task dot (Python ``_update_status_bar_indicator``).
@@ -1770,6 +1788,7 @@ final class ImageGenController {
             return
         }
         if modelTasks.workerNeedsCleanup {
+            syncBackgroundIdleSuspendForGeneration()
             Task {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 await startNextQueuedJobIfIdle()
@@ -1914,6 +1933,7 @@ final class ImageGenController {
         stepRunning = step
         syncCopiesDoneDisplay()
         isProcessing = true
+        syncBackgroundIdleSuspendForGeneration()
         generationStartTime = Date()
         liveStep = 0
         liveStepTotal = 0
@@ -1977,6 +1997,7 @@ final class ImageGenController {
             fluxPromptTasks.cancel()
         }
         jobAIStageActive = true
+        syncBackgroundIdleSuspendForGeneration()
         startJobAIProgressTracking()
         progressMessage = "Refining prompt…"
         taskStatusHTML = progressMessage
@@ -1998,6 +2019,7 @@ final class ImageGenController {
             fluxPromptTasks.onJobFinished = nil
             launchRefinedPrompt = refined.trimmingCharacters(in: .whitespacesAndNewlines)
             jobAIStageActive = false
+            syncBackgroundIdleSuspendForGeneration()
             resetActiveJobProgressTracking()
             await launchGeneration(values: values)
         } catch {
@@ -2016,6 +2038,7 @@ final class ImageGenController {
     /// Port of ``ImageGenController._fail_job_ai_stage`` (reset strip/card progress + end or continue batch).
     private func failJobAIStage(_ message: String, cancelled: Bool = false) {
         jobAIStageActive = false
+        syncBackgroundIdleSuspendForGeneration()
         resetActiveJobProgressTracking()
         clearJobAIStageFluxCallbacks()
         fluxPromptTasks.onFluxPromptReady = nil
@@ -2527,6 +2550,7 @@ final class ImageGenController {
             }
         }
         maybeQuitAfterCurrentWorker()
+        syncBackgroundIdleSuspendForGeneration()
     }
 
     private func removeCancelledJobFromQueue(jobID: String) {
@@ -2786,6 +2810,7 @@ final class ImageGenController {
                 Task { await startNextQueuedJobIfIdle() }
             }
         }
+        syncBackgroundIdleSuspendForGeneration()
     }
 
     private func collectActiveRemainingStepsForRequeue() -> (steps: [[String: Any]], values: [String: Any], copies: Int)? {
@@ -3004,6 +3029,7 @@ final class ImageGenController {
             guard !Task.isCancelled else { return }
             await onCooldownElapsed(action)
         }
+        syncBackgroundIdleSuspendForGeneration()
     }
 
     /// Port of Python ``_on_copy_cooldown_elapsed`` (shared by the timer and ``skipCopyCooldown``).
@@ -3012,6 +3038,7 @@ final class ImageGenController {
         cooldownSecondsRemaining = 0
         cooldownBeforeNextJob = false
         lastCooldownUISecond = nil
+        syncBackgroundIdleSuspendForGeneration()
         if afterJob {
             if quitAfterCurrentWorker, !deferredQuitWaitAllJobs {
                 await refreshActiveStripView(force: true)
@@ -5086,6 +5113,7 @@ final class ImageGenController {
             JobStepPersistence.saveActiveRunning(nil, config: config)
             JobStepPersistence.saveActivePending(nil, config: config)
         }
+        syncBackgroundIdleSuspendForGeneration()
     }
 
     private func restorePersistedJobQueue() {
@@ -5206,6 +5234,7 @@ final class ImageGenController {
             )
             pendingValues = values
             isProcessing = true
+            syncBackgroundIdleSuspendForGeneration()
             generationStartTime = Date()
             startLiveStatusTimer()
             rebuildActiveStripViewLocally()
@@ -5289,6 +5318,8 @@ private final class LiveStripStatusTimerTarget: NSObject {
                 timer.invalidate()
                 return
             }
+            // Keep idle-extract suspend aligned with worker cleanup / cooldown while the strip timer runs.
+            controller.syncBackgroundIdleSuspendForGeneration()
             guard controller.paneShowsGenerationProgress() else {
                 controller.stopLiveStatusTimer()
                 return
