@@ -13,7 +13,8 @@
 #   ./Scripts/build_app.sh --dmg --version 0.9.100
 #     (--version sets x.y.zzz in Info.plist instead of bumping the patch)
 #   ./Scripts/build_app.sh --dmg --upload
-#     (also scp DMG as swift-prowser-X.Y.Z.dmg + latest.dmg and prowser.php)
+#     (also scp DMG as swift-prowser-X.Y.Z.dmg + latest.dmg and prowser.php;
+#      updates repo README.md header for GitHub with the release version)
 #   ./Scripts/build_app.sh --nerb          # embed -p /tmp/nerb (PROWSER_PROFILE)
 #   ./Scripts/build_app.sh --reg           # default opener for jpg/jpeg/png/webp
 #   ./Scripts/build_app.sh --skip-dlib     # skip Vendor/dlib-install (face stub only)
@@ -86,6 +87,36 @@ create_dmg() {
     open "$dmg_path"
 }
 
+update_github_readme_release_header() {
+    local version="$1"
+    local readme="$SWIFT_ROOT/../README.md"
+
+    if [[ ! -f "$readme" ]]; then
+        echo "error: GitHub README not found: $readme" >&2
+        exit 1
+    fi
+
+    python3 - "$readme" "$version" <<'PY'
+import re
+import sys
+
+path, version = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8").read()
+new_header = f"# Prowser {version}"
+text2, n = re.subn(
+    r"^# Prowser(?: \d+\.\d+\.\d+)?\s*$",
+    new_header,
+    text,
+    count=1,
+    flags=re.MULTILINE,
+)
+if n != 1:
+    sys.exit(f"error: expected a single '# Prowser' header line in {path}")
+open(path, "w", encoding="utf-8").write(text2)
+print(f"Updated GitHub README header: {new_header}")
+PY
+}
+
 upload_swift_release() {
     local dmg_path="$1"
     local version="$2"
@@ -112,6 +143,7 @@ upload_swift_release() {
     echo "  swift-prowser-${version}.dmg"
     echo "  latest.dmg"
     echo "  prowser.php"
+    update_github_readme_release_header "$version"
 }
 
 # SPM copies Prowser/Resources symlinks as-is; relative targets break inside a .app on another Mac.
@@ -382,7 +414,7 @@ Options:
   --skip-dlib             Do not build Vendor/dlib-install (face recognition stub only)
   --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; hard-links duplicate Resources; default DMG: /tmp/swift-prowser-VERSION.dmg)
   --version X.Y.ZZZ       Set CFBundleShortVersionString (x.y.zzz); with --dmg, skips auto patch bump
-  --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE)
+  --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE); set repo README.md header to released version
   --reg                   Register this .app as the default opener for jpg, jpeg, png, webp
   --fda                   After build: reset TCC + open FDA Settings (no clipboard/dialog)
   --install               Copy signed .app to /Applications/swift-prowser.app for a stable FDA target
