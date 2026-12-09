@@ -2,6 +2,12 @@ import SwiftUI
 
 @MainActor
 struct CacheSettingsTab: View {
+    /// Survives SwiftUI view recreation; `@State` alone can miss rapid re-clicks / appear to queue.
+    @MainActor
+    private enum ScrubSession {
+        static var isRunning = false
+    }
+
     @Environment(AppState.self) private var appState
     @State private var totals = CacheManagementService.CacheTotals(
         thumbnails: 0,
@@ -41,7 +47,7 @@ struct CacheSettingsTab: View {
                         if FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions) {
                             cacheButton("Clear Face") { clearFaceCache() }
                         }
-                        cacheButton("Scrub") { scrubCaches() }
+                        cacheButton("Scrub", disabled: isScrubbing) { scrubCaches() }
                     }
                     Button("Clear All") { clearAll() }
                         .buttonStyle(.bordered)
@@ -164,9 +170,14 @@ struct CacheSettingsTab: View {
         return "Total \(total): \(thumbs) Thumbs, \(meta) Metadata, \(ir) Image Rec"
     }
 
-    private func cacheButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func cacheButton(
+        _ title: String,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(title, action: action)
             .buttonStyle(.bordered)
+            .disabled(disabled)
     }
 
     private var preferencesWindow: NSWindow? {
@@ -229,7 +240,8 @@ struct CacheSettingsTab: View {
     }
 
     private func scrubCaches() {
-        guard !isScrubbing else { return }
+        guard !ScrubSession.isRunning else { return }
+        ScrubSession.isRunning = true
         isScrubbing = true
         appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
 
@@ -244,6 +256,7 @@ struct CacheSettingsTab: View {
         Task { @MainActor in
             defer {
                 progress.close()
+                ScrubSession.isRunning = false
                 isScrubbing = false
                 appState.backgroundImageRecognition.noteIdleScanScopeChanged()
                 appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
