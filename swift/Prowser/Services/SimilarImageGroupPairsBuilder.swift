@@ -1,3 +1,4 @@
+import Accelerate
 import CryptoKit
 import CoreGraphics
 import Foundation
@@ -153,13 +154,31 @@ enum SimilarImageGroupPairsBuilder {
         )
     }
 
-    private static func binnedCandidateSet(
+    private static func meanBinKey(_ key: (Int, Int, Int)) -> Int {
+        key.0 * 64 + key.1 * 8 + key.2
+    }
+
+    private static func firstIndexGreaterThan(_ value: Int, in sorted: [Int]) -> Int {
+        var low = 0
+        var high = sorted.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if sorted[mid] <= value {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private static func binnedCandidates(
         index i: Int,
         meanKeys: [(Int, Int, Int)],
-        binToIndices: [String: [Int]]
-    ) -> Set<Int> {
+        binToIndices: [Int: [Int]]
+    ) -> [Int] {
         let ki = meanKeys[i]
-        var cand = Set<Int>()
+        var neighborKeys = Set<Int>()
         for dr in -1 ... 1 {
             for dg in -1 ... 1 {
                 for db in -1 ... 1 {
@@ -168,17 +187,31 @@ enum SimilarImageGroupPairsBuilder {
                         max(0, min(7, ki.1 + dg)),
                         max(0, min(7, ki.2 + db))
                     )
-                    let binKey = "\(nk.0),\(nk.1),\(nk.2)"
-                    for j in binToIndices[binKey] ?? [] where j > i {
-                        cand.insert(j)
-                    }
+                    neighborKeys.insert(meanBinKey(nk))
                 }
             }
         }
-        if cand.count > maxCandidatesPerIndex {
-            cand = Set(cand.sorted().prefix(maxCandidatesPerIndex))
+
+        let lists = neighborKeys.compactMap { binToIndices[$0] }
+        var positions = lists.map { firstIndexGreaterThan(i, in: $0) }
+        var candidates: [Int] = []
+        candidates.reserveCapacity(maxCandidatesPerIndex)
+
+        while candidates.count < maxCandidatesPerIndex {
+            var bestCandidate: Int?
+            var bestList = -1
+            for listIndex in lists.indices where positions[listIndex] < lists[listIndex].count {
+                let candidate = lists[listIndex][positions[listIndex]]
+                if bestCandidate.map({ candidate < $0 }) ?? true {
+                    bestCandidate = candidate
+                    bestList = listIndex
+                }
+            }
+            guard let bestCandidate else { break }
+            candidates.append(bestCandidate)
+            positions[bestList] += 1
         }
-        return cand
+        return candidates
     }
 
     // MARK: - Clustering (testable)
@@ -252,7 +285,7 @@ enum SimilarImageGroupPairsBuilder {
         var digestToIndices: [Data: [Int]] = [:]
         let useBins = n >= binnedClusterMin
         var meanKeys: [(Int, Int, Int)] = []
-        var binToIndices: [String: [Int]] = [:]
+        var binToIndices: [Int: [Int]] = [:]
 
         for idx in 0 ..< n {
             if idx % 64 == 0 {
@@ -265,8 +298,7 @@ enum SimilarImageGroupPairsBuilder {
             if useBins {
                 let mk = meanColorCell(arr)
                 meanKeys.append(mk)
-                let binKey = "\(mk.0),\(mk.1),\(mk.2)"
-                binToIndices[binKey, default: []].append(idx)
+                binToIndices[meanBinKey(mk), default: []].append(idx)
             }
         }
 
@@ -281,12 +313,12 @@ enum SimilarImageGroupPairsBuilder {
 
         var ops = 0
         if useBins {
-            var candidatesByIndex: [Set<Int>] = []
+            var candidatesByIndex: [[Int]] = []
             candidatesByIndex.reserveCapacity(n)
             var totalMseAttempts = 0
             for i in 0 ..< n {
                 if shouldCancel() { return nil }
-                let cand = binnedCandidateSet(index: i, meanKeys: meanKeys, binToIndices: binToIndices)
+                let cand = binnedCandidates(index: i, meanKeys: meanKeys, binToIndices: binToIndices)
                 candidatesByIndex.append(cand)
                 totalMseAttempts += cand.count
             }
@@ -388,25 +420,32 @@ enum SimilarImageGroupPairsBuilder {
         var cancelled = false
         var processedCount = 0
 
-        DispatchQueue.concurrentPerform(iterations: n) { bi in
-            if bi % 24 == 0 {
+        let workerCount = min(decodeMaxWorkers, n)
+        DispatchQueue.concurrentPerform(iterations: workerCount) { workerIndex in
+            var bi = workerIndex
+            while bi < n {
                 if shouldCancel() {
                     lock.lock()
                     cancelled = true
                     lock.unlock()
                 }
-                progressTick()
+                if bi % 24 == 0 {
+                    progressTick()
+                }
+                lock.lock()
+                let stop = cancelled
+                lock.unlock()
+                if stop { return }
+
+                let array = compareArray(path: paths[bi])
+                lock.lock()
+                arrays[bi] = array
+                processedCount += 1
+                let done = processedCount
+                lock.unlock()
+                reportDecodeBucketProgress(decoded: done, imageCount: n, handler: bucketProgress)
+                bi += workerCount
             }
-            lock.lock()
-            let stop = cancelled
-            lock.unlock()
-            if stop { return }
-            arrays[bi] = compareArray(path: paths[bi])
-            lock.lock()
-            processedCount += 1
-            let done = processedCount
-            lock.unlock()
-            reportDecodeBucketProgress(decoded: done, imageCount: n, handler: bucketProgress)
         }
 
         if cancelled || shouldCancel() { return nil }
@@ -422,12 +461,20 @@ enum SimilarImageGroupPairsBuilder {
 
     static func mse(_ a: [Float], _ b: [Float]) -> Float {
         guard a.count == b.count, !a.isEmpty else { return .infinity }
-        var sum: Float = 0
-        for i in 0 ..< a.count {
-            let d = a[i] - b[i]
-            sum += d * d
+        var distanceSquared: Float = 0
+        a.withUnsafeBufferPointer { aBuffer in
+            b.withUnsafeBufferPointer { bBuffer in
+                vDSP_distancesq(
+                    aBuffer.baseAddress!,
+                    1,
+                    bBuffer.baseAddress!,
+                    1,
+                    &distanceSquared,
+                    vDSP_Length(a.count)
+                )
+            }
         }
-        return sum / Float(a.count)
+        return distanceSquared / Float(a.count)
     }
 
     private static func meanColorCell(_ rgb: [Float]) -> (Int, Int, Int) {

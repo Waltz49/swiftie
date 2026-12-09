@@ -53,7 +53,8 @@ enum SimilarImageFilesService {
             emptyScanTitle: nil,
             emptyScanMessage: nil,
             notEnoughImages: true,
-            noGroups: .folder
+            noGroups: .folder,
+            focusFirstResult: true
         )
     }
 
@@ -64,7 +65,8 @@ enum SimilarImageFilesService {
         emptyScanTitle: String?,
         emptyScanMessage: String?,
         notEnoughImages: Bool,
-        noGroups: NoGroupsMessage
+        noGroups: NoGroupsMessage,
+        focusFirstResult: Bool = false
     ) async {
         var isDir: ObjCBool = false
         guard !directoryPath.isEmpty,
@@ -127,7 +129,8 @@ enum SimilarImageFilesService {
             paths: imagePaths,
             appState: appState,
             currentImagePath: saved,
-            noGroups: noGroups
+            noGroups: noGroups,
+            focusFirstResult: focusFirstResult
         )
     }
 
@@ -183,7 +186,8 @@ enum SimilarImageFilesService {
         paths: [String],
         appState: AppState,
         currentImagePath: String?,
-        noGroups: NoGroupsMessage
+        noGroups: NoGroupsMessage,
+        focusFirstResult: Bool = false
     ) async {
         let (pairs, cancelled) = await SimilarImageUIRunner.run(paths: paths)
         if cancelled {
@@ -205,6 +209,9 @@ enum SimilarImageFilesService {
             currentImagePath: currentImagePath,
             statusMessage: "Browse mode: Similar images (\(hashPairs.count) files)"
         )
+        if focusFirstResult {
+            appState.focusMainCanvas()
+        }
     }
 
     private static func noGroupsMessage(_ scope: NoGroupsMessage) -> String {

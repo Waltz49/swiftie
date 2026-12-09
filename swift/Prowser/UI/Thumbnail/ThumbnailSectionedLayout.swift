@@ -340,6 +340,7 @@ enum ThumbnailSectionedLayout {
         var wrappedLines: [Int: [String]] = [:]
         var indexToRow: [Int: Int] = [:]
         var rowToIndices: [Int: [Int]] = [:]
+        var rowVerticalBounds: [(minY: CGFloat, maxY: CGFloat)] = []
         var currentRowNumber = 0
         var currentRowIndices: [Int] = []
         var yOffset = topMargin
@@ -353,6 +354,7 @@ enum ThumbnailSectionedLayout {
             for index in currentRowIndices {
                 indexToRow[index] = currentRowNumber
             }
+            rowVerticalBounds.append((minY: yOffset, maxY: yOffset + currentRowMaxHeight))
             currentRowNumber += 1
             currentRowIndices = []
         }
@@ -431,7 +433,6 @@ enum ThumbnailSectionedLayout {
                 viewportHeight: viewportHeight
             )
             if deltaY != 0 {
-                var rowVerticalBounds: [(minY: CGFloat, maxY: CGFloat)] = []
                 ThumbnailLayout.shiftLayoutFrames(
                     itemFrames: &itemFrames,
                     rowVerticalBounds: &rowVerticalBounds,
@@ -455,6 +456,7 @@ enum ThumbnailSectionedLayout {
             overlayHeights: overlayHeights,
             wrappedLines: wrappedLines,
             rowLayout: RowLayout(indexToRow: indexToRow, rowToIndices: rowToIndices),
+            rowVerticalBounds: rowVerticalBounds,
             gridXOffset: xOffset
         )
     }

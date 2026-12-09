@@ -21,6 +21,7 @@ final class ThumbnailSectionedLayoutTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(layout.columns, 2)
         let rows = layout.rowLayout
+        XCTAssertEqual(layout.rowVerticalBounds.count, rows.totalRows)
         XCTAssertEqual(rows.verticalTarget(currentIndex: 6, stepSign: -1), 2)
         XCTAssertEqual(rows.verticalTarget(currentIndex: 2, stepSign: 1), 6)
         XCTAssertEqual(rows.verticalTarget(currentIndex: 0, stepSign: -1), 0)
