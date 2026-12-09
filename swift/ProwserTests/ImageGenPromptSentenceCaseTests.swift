@@ -33,6 +33,36 @@ final class ImageGenPromptSentenceCaseTests: XCTestCase {
         XCTAssertEqual(out, "Hello. World.")
     }
 
+    func testCollapsesSpacesBeforePeriod() {
+        let out = ImageGenPromptSentenceCase.normalized("foobar  .")
+        XCTAssertEqual(out, "Foobar.")
+    }
+
+    func testCollapsesTabsBeforePeriod() {
+        let out = ImageGenPromptSentenceCase.normalized("foobar\t\t.")
+        XCTAssertEqual(out, "Foobar.")
+    }
+
+    func testCollapsesSpacesBeforePeriodMidSentence() {
+        let out = ImageGenPromptSentenceCase.normalized("hello  . world")
+        XCTAssertEqual(out, "Hello. World.")
+    }
+
+    func testDoesNotTreatNewlineAsBlankBeforePeriod() {
+        let out = ImageGenPromptSentenceCase.normalized("foobar\n.")
+        XCTAssertEqual(out, "Foobar\n.")
+    }
+
+    func testRemovesCommaImmediatelyBeforePeriod() {
+        let out = ImageGenPromptSentenceCase.normalized("foobar,.")
+        XCTAssertEqual(out, "Foobar.")
+    }
+
+    func testRemovesCommaBeforePeriodAfterSpaceCompression() {
+        let out = ImageGenPromptSentenceCase.normalized("foobar, .")
+        XCTAssertEqual(out, "Foobar.")
+    }
+
     func testAfterPromptExitDoesNotLowercase() {
         let out = ImageGenPromptSentenceCase.afterPromptExit("HELLO world")
         XCTAssertEqual(out, "HELLO world")
