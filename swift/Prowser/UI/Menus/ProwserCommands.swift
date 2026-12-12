@@ -903,24 +903,29 @@ private struct PaneToggleButton: View {
     var body: some View {
         let (name, visible) = paneLabelState
         Toggle(isOn: Binding(
-            get: { visible },
+            get: { paneIsVisible },
             set: { newValue in
-                if newValue != visible {
-                    Task { @MainActor in toggle() }
-                }
+                // Set desired visibility (idempotent). Do not call toggle() — SwiftUI
+                // may invoke the setter more than once per key equivalent.
+                guard newValue != paneIsVisible else { return }
+                setPaneVisible(newValue)
             }
         )) {
             Text(MenuStateHelpers.paneToggleLabel(name))
         }
+        // Keep `visible` / revision in the view graph so the checkmark tracks layout.
+        .id("\(name)-\(visible)-\(appState.sidebarLayoutRevision)")
     }
 
     @MainActor
     private var paneLabelState: (String, Bool) {
         switch pane {
         case .fileTree:
-            return ("File Tree", appState.config.bool(forKey: "file_tree_visible", default: true))
+            // On-screen truth (column + flag), not config alone — avoids a stale checkmark
+            // when `file_tree_visible` is true but the left column is still hidden.
+            return ("File Tree", appState.fileTreePaneExpanded)
         case .preview:
-            return ("Preview", appState.config.bool(forKey: "preview_visible", default: true))
+            return ("Preview", appState.previewPaneExpanded)
         case .organizeSidebar:
             return ("Organization Pane", appState.config.bool(forKey: "shortcuts_sidebar_visible", default: true))
         case .informationSidebar:
@@ -930,19 +935,51 @@ private struct PaneToggleButton: View {
                 && appState.config.bool(forKey: "jobs_visible", default: true)
             return ("Jobs Pane", paneShowing)
         case .statusBar:
-            return ("Status Bar", appState.config.bool(forKey: "status_bar_visible", default: true))
+            return ("Status Bar", appState.statusBarColumnVisible)
         }
     }
 
     @MainActor
-    private func toggle() {
+    private var paneIsVisible: Bool { paneLabelState.1 }
+
+    @MainActor
+    private func setPaneVisible(_ visible: Bool) {
         switch pane {
-        case .fileTree: appState.toggleFileTree()
-        case .preview: appState.togglePreviewPane()
-        case .organizeSidebar: appState.toggleShortcutsSidebar()
-        case .informationSidebar: appState.toggleInformationSidebar()
-        case .jobsSidebar: appState.toggleJobsPane()
-        case .statusBar: appState.toggleStatusBar()
+        case .fileTree:
+            if visible {
+                appState.ensureFileTreeShown()
+                if appState.fileTreeActiveImageHighlightSynced() {
+                    appState.requestFileTreeFocus()
+                } else {
+                    appState.revealFileTreeFocusedOnActiveImage()
+                }
+            } else if appState.fileTreePaneExpanded {
+                appState.setLeftSidebarPaneVisible(configKey: "file_tree_visible", visible: false)
+            }
+        case .preview:
+            if visible {
+                appState.ensurePreviewPaneShown()
+            } else if appState.previewPaneExpanded {
+                appState.setLeftSidebarPaneVisible(configKey: "preview_visible", visible: false)
+            }
+        case .organizeSidebar:
+            if visible != appState.config.bool(forKey: "shortcuts_sidebar_visible", default: true) {
+                appState.toggleShortcutsSidebar()
+            }
+        case .informationSidebar:
+            if visible != appState.config.bool(forKey: "information_sidebar_visible", default: true) {
+                appState.toggleInformationSidebar()
+            }
+        case .jobsSidebar:
+            let showing = appState.jobsDisplayMode == .pane
+                && appState.config.bool(forKey: "jobs_visible", default: true)
+            if visible != showing {
+                appState.toggleJobsPane()
+            }
+        case .statusBar:
+            if visible != appState.statusBarColumnVisible {
+                appState.toggleStatusBar()
+            }
         }
     }
 }

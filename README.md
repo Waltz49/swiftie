@@ -1,4 +1,4 @@
-# Prowser 0.9.33
+# Prowser 0.9.34
 A fast, feature-rich image browser for macOS.
 
 **Prowser** (**P**ersonal Image B**rowser**) is a native, open source image browser for **Apple Silicon** Macs running **macOS Sonoma (14) or later**. It reads directly from your existing folders—no import step—and gives you keyboard-driven navigation, powerful search, and practical organization tools in one app.

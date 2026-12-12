@@ -53,7 +53,7 @@ def z_image_turbo_mflux_runtime_field_layout(
             steps_max=mode.steps_max,
             steps_default=mode.steps_default,
             pipeline_id=plugin.pipeline_id,
-            default_q=8,
+            default_q=4,
             model_defaults=model_defaults,
         ),
         copies_slider_block(values, model_defaults=model_defaults),
@@ -77,6 +77,6 @@ Z_IMAGE_TURBO_MFLUX_PLUGIN = ImageGenModelPlugin(
         "seed": 0,
         "random_seed": True,
         "copies": 1,
-        "mflux_quantize": 8,
+        "mflux_quantize": 4,
     },
 )

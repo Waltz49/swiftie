@@ -1560,19 +1560,20 @@ final class AppState {
     }
 
 
+    /// Toggle file tree from on-screen visibility (not the config flag alone).
+    /// Matches Python `_show_sidebar_container_if_pane_active`: if the pane flag is
+    /// already on but the left column is hidden, the first T reveals the column.
     func toggleFileTree() {
-        let wasVisible = config.bool(forKey: "file_tree_visible", default: true)
-        setLeftSidebarPaneVisible(
-            configKey: "file_tree_visible",
-            visible: !wasVisible
-        )
+        if fileTreePaneExpanded {
+            setLeftSidebarPaneVisible(configKey: "file_tree_visible", visible: false)
+            return
+        }
+        ensureFileTreeShown()
         let highlightSynced = fileTreeActiveImageHighlightSynced()
-        if !wasVisible {
-            if highlightSynced {
-                requestFileTreeFocus()
-            } else {
-                revealFileTreeFocusedOnActiveImage()
-            }
+        if highlightSynced {
+            requestFileTreeFocus()
+        } else {
+            revealFileTreeFocusedOnActiveImage()
         }
     }
 
@@ -1580,13 +1581,23 @@ final class AppState {
         fileTreeOutlineView?.coordinator?.activeImageHighlightIsSyncedWithTree() ?? false
     }
 
-    func showFileTree() {
-        let wasVisible = config.bool(forKey: "file_tree_visible", default: true)
-        guard !wasVisible else {
-            revealFileTreeFocusedOnActiveImage()
+    /// Bring the file tree onto the screen. Idempotent when already expanded.
+    /// Config `file_tree_visible` can be true while the left column is still hidden
+    /// (`left_sidebar_visible` / chrome); do not treat the flag as already shown.
+    func ensureFileTreeShown() {
+        clearChromeSuppression()
+        if !config.bool(forKey: "file_tree_visible", default: true) {
+            setLeftSidebarPaneVisible(configKey: "file_tree_visible", visible: true)
             return
         }
-        setLeftSidebarPaneVisible(configKey: "file_tree_visible", visible: true)
+        if !leftSidebarColumnVisible {
+            revealSidebarColumn(.left)
+            noteSidebarLayoutChanged()
+        }
+    }
+
+    func showFileTree() {
+        ensureFileTreeShown()
         revealFileTreeFocusedOnActiveImage()
     }
 
@@ -2340,16 +2351,34 @@ final class AppState {
         noteSidebarLayoutChanged()
     }
 
+    /// True when the preview pane body is on screen (column + `preview_visible`).
+    var previewPaneExpanded: Bool {
+        effectiveLeftSidebarVisible
+            && config.bool(forKey: "preview_visible", default: true)
+    }
+
     func togglePreviewPane() {
-        setLeftSidebarPaneVisible(
-            configKey: "preview_visible",
-            visible: !config.bool(forKey: "preview_visible", default: true)
-        )
+        if previewPaneExpanded {
+            setLeftSidebarPaneVisible(configKey: "preview_visible", visible: false)
+            return
+        }
+        ensurePreviewPaneShown()
+    }
+
+    func ensurePreviewPaneShown() {
+        clearChromeSuppression()
+        if !config.bool(forKey: "preview_visible", default: true) {
+            setLeftSidebarPaneVisible(configKey: "preview_visible", visible: true)
+            return
+        }
+        if !leftSidebarColumnVisible {
+            revealSidebarColumn(.left)
+            noteSidebarLayoutChanged()
+        }
     }
 
     func showPreviewPane() {
-        guard !config.bool(forKey: "preview_visible", default: true) else { return }
-        setLeftSidebarPaneVisible(configKey: "preview_visible", visible: true)
+        ensurePreviewPaneShown()
     }
 
     /// Port of `combined_sidebar_widget._needed_pane_height(1)` content part (title double-click fit).

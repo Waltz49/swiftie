@@ -721,12 +721,12 @@
                   6,
                   8
                 ],
-                "default": 8,
+                "default": 4,
                 "key": "mflux_quantize",
                 "kind": "choice",
                 "label": "Quantization",
                 "required": false,
-                "reset_default": 8
+                "reset_default": 4
               },
               "type": "field"
             }
@@ -761,7 +761,7 @@
         "height": 1024,
         "hf_model_id": "Tongyi-MAI/Z-Image-Turbo",
         "mflux_lora_stack": [],
-        "mflux_quantize": 8,
+        "mflux_quantize": 4,
         "negative_prompt": "",
         "prompt": "",
         "random_seed": true,
