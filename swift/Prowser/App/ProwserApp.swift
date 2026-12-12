@@ -15,12 +15,7 @@ struct ProwserApp: App {
         .defaultSize(width: 1280, height: 840)
         .commands {
             if let appState = appDelegate.appState, appDelegate.isPrimary {
-                ProwserCommands(appState: appState)
-                ProwserToolsCommands(appState: appState)
-                if BundleCapabilities.imageGenUIEnabled {
-                    ProwserImageCommands(appState: appState)
-                }
-                ProwserHelpCommands(appState: appState)
+                ProwserAppMenuCommands(appState: appState)
             }
         }
 

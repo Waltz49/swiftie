@@ -1010,6 +1010,25 @@ final class AppState {
 
 
 
+    func toggleMinBundleMode() {
+        let enabled = BundleCapabilities.toggleMinBundleMode()
+        if enabled {
+            showImageGenUnifiedDialog = false
+            showImageGenCreateSheet = false
+            hideJobsPanel()
+            if config.bool(forKey: "chat_visible", default: false) {
+                config.updateSetting("chat_visible", value: false)
+            }
+            if jobsDisplayMode == .pane, config.bool(forKey: "jobs_visible", default: true) {
+                config.updateSetting("jobs_visible", value: false)
+            }
+        }
+        bumpMenuCommandsRevision()
+        imageGenQueueChromeRevision += 1
+        noteSidebarLayoutChanged()
+        status.show(enabled ? "--min mode enabled" : "--min mode disabled")
+    }
+
     func toggleDebugMode() {
         let enabled = !config.bool(forKey: "debug_mode")
         config.applyLaunchDebugFlag(enabled)

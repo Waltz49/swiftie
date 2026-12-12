@@ -119,6 +119,14 @@ final class AppConfig {
         return nil
     }
 
+    /// New or empty profile with no saved folder to reopen at launch.
+    func needsStartupImageDirectoryDiscovery() -> Bool {
+        if getRestoreState() != nil { return false }
+        if launchRestoreMissingTarget() != nil { return false }
+        guard let directory = lastDirectory, !directory.isEmpty else { return true }
+        return !FileManager.default.fileExists(atPath: directory)
+    }
+
     /// Python `get_restore_state` (nil when no usable paths).
     func getRestoreState() -> RestoreStateSnapshot? {
         let dict = restoreStateDict()

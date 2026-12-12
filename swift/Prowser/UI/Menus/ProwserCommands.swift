@@ -1035,6 +1035,27 @@ private struct ThemeMenuContent: View {
     }
 }
 
+/// Top-level menu registration (refreshes when ``AppState/menuCommandsRevision`` changes).
+struct ProwserAppMenuCommands: Commands {
+    @Bindable var appState: AppState
+
+    private var imageGenMenuEnabled: Bool {
+        MainActor.assumeIsolated {
+            _ = appState.menuCommandsRevision
+            return BundleCapabilities.imageGenUIEnabled
+        }
+    }
+
+    var body: some Commands {
+        ProwserCommands(appState: appState)
+        ProwserToolsCommands(appState: appState)
+        if imageGenMenuEnabled {
+            ProwserImageCommands(appState: appState)
+        }
+        ProwserHelpCommands(appState: appState)
+    }
+}
+
 /// Tools menu (separate type — `ProwserCommands` is at the ten-entry `CommandsBuilder` limit).
 struct ProwserToolsCommands: Commands {
     @Bindable var appState: AppState
@@ -1184,6 +1205,10 @@ struct ProwserToolsCommands: Commands {
                             Task { @MainActor in appState.importLoraDefaults() }
                         }
                         .disabled(AppAssets.url(name: "lorablob", fileExtension: "") == nil)
+                    }
+
+                    Button("Toggle --min mode") {
+                        Task { @MainActor in appState.toggleMinBundleMode() }
                     }
 
                     Button("Toggle Debug Mode") {

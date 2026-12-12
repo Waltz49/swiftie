@@ -93,6 +93,9 @@ struct SettingsWindowView: View {
             startSettingsSessionIfNeeded()
             focusTabSelector()
         }
+        .onChange(of: appState.menuCommandsRevision) { _, _ in
+            applySidebarTabFilter()
+        }
         .onDisappear {
             ThemeColorPanelController.shared.closeIfOpen()
         }
@@ -128,7 +131,7 @@ struct SettingsWindowView: View {
     }
 
     private func tabsMatchingSearchQuery(_ query: String) -> [SettingsTab] {
-        let base = SettingsTab.visibleTabs(minBundle: appState.launchOptions.minBundle)
+        let base = SettingsTab.visibleTabs(minBundle: BundleCapabilities.isMinBundle)
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return base }
         return base.filter { PreferencesStringIndex.shared.tabMatches(tab: $0, query: trimmed) }

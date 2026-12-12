@@ -348,6 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if let lastDir = appState.config.lastDirectory,
                   FileManager.default.fileExists(atPath: lastDir) {
             appState.loadDirectory(lastDir)
+        } else if appState.config.needsStartupImageDirectoryDiscovery() {
+            appState.discoverAndLoadStartupImageDirectory()
         }
 
         if !pendingOpenPaths.isEmpty {

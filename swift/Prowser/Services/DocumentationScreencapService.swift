@@ -100,7 +100,7 @@ enum DocumentationScreencapService {
             )
             return
         }
-        let visible = Set(SettingsTab.visibleTabs(minBundle: appState.launchOptions.minBundle))
+        let visible = Set(SettingsTab.visibleTabs(minBundle: BundleCapabilities.isMinBundle))
         let specs = captureSpecs.filter { visible.contains($0.0) }
         guard !specs.isEmpty else {
             StyledMessageDialog.showWarning(

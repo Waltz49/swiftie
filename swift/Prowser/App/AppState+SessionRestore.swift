@@ -315,6 +315,32 @@ extension AppState {
         noteInitialThumbnailDirectoryLoadCompleted()
     }
 
+    /// Search `~`, prioritized `Pictures` / `Downloads` / `Desktop`, then other home subfolders.
+    func discoverAndLoadStartupImageDirectory() {
+        fileData.setViewMode(.thumbnail)
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let options = StartupImageDirectoryDiscovery.Options(
+            homeDirectory: home,
+            extensions: config.imageExtensions,
+            maxDepth: config.int(forKey: "search_depth", default: 4),
+            excludedPaths: PathExclusions.excludedPaths(config: config),
+            includeHidden: config.bool(forKey: "show_hidden_directories", default: false),
+            followSymlinks: config.bool(forKey: "follow_symlinks", default: false),
+            enabledRootPaths: Set(
+                config.rootDirectoriesForFileTree().map { AppConfig.standardizedRootDirectoryPath($0) }
+            )
+        )
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let discovered = await Task.detached(priority: .userInitiated) {
+                StartupImageDirectoryDiscovery.firstDirectoryContainingImages(options: options)
+            }.value
+            guard let directory = discovered else { return }
+            self.loadDirectory(directory, saveHistory: false)
+        }
+    }
+
     func clearLaunchRestoreMissingMessage() {
         launchRestoreMissingMessage = nil
     }
