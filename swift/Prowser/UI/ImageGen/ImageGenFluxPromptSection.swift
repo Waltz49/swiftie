@@ -130,7 +130,8 @@ struct ImageGenFluxPromptSection: View {
     }
 
     private var systemPromptBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let _ = appState.config.settingsEditRevision
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Button {
                     systemPromptExpanded.toggle()
@@ -151,7 +152,10 @@ struct ImageGenFluxPromptSection: View {
 
                 ImageGenPromptActionButtons(
                     text: systemPrompt,
-                    defaultText: ImageGenPromptDefaults.systemPromptResetText,
+                    defaultText: ImageGenPromptDefaults.systemPromptReset(
+                        function: function,
+                        config: appState.config
+                    ),
                     includeFavorite: false,
                     onTextChanged: { newText in
                         systemPrompt = newText

@@ -21,6 +21,7 @@ struct ImageGenPromptSection: View {
     @State private var showImportButtons = true
 
     var body: some View {
+        let _ = appState.config.settingsEditRevision
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(promptLabel)
@@ -30,7 +31,10 @@ struct ImageGenPromptSection: View {
                 Spacer(minLength: 0)
                 ImageGenPromptActionButtons(
                     text: promptText,
-                    defaultText: ImageGenPromptDefaults.promptResetText,
+                    defaultText: ImageGenPromptDefaults.imagePromptReset(
+                        function: function,
+                        config: appState.config
+                    ),
                     onTextChanged: { newText in
                         values["prompt"] = newText
                         onValuesChanged?()
@@ -67,6 +71,22 @@ struct ImageGenPromptSection: View {
             .id("\(selectedPluginID)-image-gen-main-prompt")
 
             if showNegativePrompt {
+                HStack {
+                    Text("Negative prompt")
+                        .font(ImageGenInlineFieldLayout.stackedFieldLabelFont)
+                        .foregroundStyle(.primary)
+                        .padding(.top, 4)
+                    Spacer(minLength: 0)
+                    ImageGenPromptActionButtons(
+                        text: negativePromptText,
+                        defaultText: ImageGenPromptDefaults.negativePromptReset(config: appState.config),
+                        includeFavorite: false,
+                        onTextChanged: { newText in
+                            values["negative_prompt"] = newText
+                            onValuesChanged?()
+                        }
+                    )
+                }
                 ImageGenPromptPlainTextEdit(
                     text: negativePromptBinding,
                     minLines: ImageGenPromptLayout.negativeMinLines,
@@ -87,6 +107,10 @@ struct ImageGenPromptSection: View {
 
     private var promptText: String {
         values["prompt"] as? String ?? ""
+    }
+
+    private var negativePromptText: String {
+        values["negative_prompt"] as? String ?? ""
     }
 
     private var shouldShowImportButtons: Bool {

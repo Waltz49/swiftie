@@ -345,7 +345,7 @@ struct EditExifUserCommentSheet: View {
     private var captionSystemPromptDiffersFromDefault: Bool {
         !ImageGenFieldResetLogic.matchesDefault(
             current: captionSystemPrompt,
-            resetDefault: captionDefaults.systemPrompt,
+            resetDefault: ImageGenPromptDefaultsStore.captionSystemReset(config: appState.config),
             kind: "choice"
         )
     }
@@ -373,7 +373,7 @@ struct EditExifUserCommentSheet: View {
     }
 
     private func resetCaptionSystemPromptToDefault() {
-        captionSystemPrompt = captionDefaults.systemPrompt
+        captionSystemPrompt = ImageGenPromptDefaultsStore.captionSystemReset(config: appState.config)
         persistCaptionSettingsDraft()
     }
 

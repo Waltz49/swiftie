@@ -16,6 +16,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case modelsSearch
     case faceRecognition
     case imageGeneration
+    case promptDefaults
     case lora
     case caches
 
@@ -36,6 +37,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .modelsSearch: return "Models for Search"
         case .faceRecognition: return "Face Recognition"
         case .imageGeneration: return "Image Generation"
+        case .promptDefaults: return "Prompt Defaults"
         case .lora: return "LoRA"
         }
     }
@@ -55,6 +57,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .modelsSearch: return "magnifyingglass"
         case .faceRecognition: return "person.crop.circle"
         case .imageGeneration: return "photo.artframe"
+        case .promptDefaults: return "text.quote"
         case .lora: return "square.stack.3d.up"
         }
     }
@@ -62,7 +65,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     static func visibleTabs(minBundle: Bool = false) -> [SettingsTab] {
         var tabs = SettingsTab.allCases
         if minBundle || !BundleCapabilities.imageGenUIEnabled {
-            tabs.removeAll { $0 == .imageGeneration || $0 == .lora }
+            tabs.removeAll { $0 == .imageGeneration || $0 == .promptDefaults || $0 == .lora }
         }
         if minBundle {
             tabs.removeAll { $0 == .faceRecognition }

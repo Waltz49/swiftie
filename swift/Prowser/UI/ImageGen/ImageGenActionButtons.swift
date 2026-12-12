@@ -1,22 +1,26 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 enum ImageGenPromptDefaults {
-    private static let unifiedDialogPromptResetDefault =
-        "* Respond with a 90 word image prompt (a description of a scene).\n\n" +
-        "* No commentary, no conversation.\n\n" +
-        "* If image provided, base your response on the image.\n\n" +
-        "* Retain all details you receive from the user. Answer in documentary prose."
+    static func imagePromptReset(function: String, config: AppConfig) -> String {
+        ImageGenPromptDefaultsStore.imagePromptReset(function: function, config: config)
+    }
 
-    static let promptResetText = unifiedDialogPromptResetDefault
-    static let systemPromptResetText = unifiedDialogPromptResetDefault
+    static func negativePromptReset(config: AppConfig) -> String {
+        ImageGenPromptDefaultsStore.negativePromptReset(config: config)
+    }
+
+    static func systemPromptReset(function: String, config: AppConfig) -> String {
+        ImageGenPromptDefaultsStore.systemPromptReset(function: function, config: config)
+    }
 }
 
 /// Copy / speak / favorite / mic / clear strip matching Python `append_image_gen_prompt_label_action_buttons`.
 @MainActor
 struct ImageGenPromptActionButtons: View {
     let text: String
-    var defaultText: String = ImageGenPromptDefaults.promptResetText
+    var defaultText: String
     var includeFavorite: Bool = true
     var onTextChanged: ((String) -> Void)?
 

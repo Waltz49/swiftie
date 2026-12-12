@@ -32,6 +32,8 @@ enum SettingsTabContent {
             FaceRecognitionSettingsTab()
         case .imageGeneration:
             ImageGenerationSettingsTab()
+        case .promptDefaults:
+            PromptDefaultsSettingsTab()
         case .lora:
             LoRASettingsTab()
         }

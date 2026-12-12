@@ -160,6 +160,7 @@ Mac-style collapsible groups (`CollapsibleSettingsSection`, `SettingsPreferenceC
 - [~] Models for Search — `ModelsSearchSettingsTab` (similarity metric/threshold; background CLIP toggles moved to Caches tab)
 - [x] Face Recognition — `FaceRecognitionSettingsTab` (native dlib; `--min` hidden; remove installed models + cache coordination)
 - [x] Captioning — `CaptioningSettingsTab` (`--min` hidden)
+- [x] Prompt Defaults — `PromptDefaultsSettingsTab` (per-workflow reset templates for image-gen and caption system prompts; Swift-only; gated like Image Generation)
 - [~] LoRA — disk-first (LoRA files found → works with base model → in Create menu). `LoRASettingsTab` unified list + filters; Test LoRAs; `LoRABridge`, run-dialog stack picker, Map LoRAs (Debug)
 - [~] Caches (`CacheSettingsTab` — clear thumbnails, image rec, scrub; scrub drops orphan thumbs and sizes ≠ target (manual cell size or 150px default); face model artifacts excluded from generic cache clear when appropriate; idle CLIP/CNN indexing toggles when models installed)
 

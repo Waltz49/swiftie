@@ -4,6 +4,7 @@ import SwiftUI
 /// Editable multiline reference prompt (SwiftUI ``TextEditor`` is unreliable in Preferences sheets).
 struct LoRAReferencePromptEditor: NSViewRepresentable {
     @Binding var text: String
+    var continuousSpellChecking = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
@@ -24,6 +25,7 @@ struct LoRAReferencePromptEditor: NSViewRepresentable {
         textView.drawsBackground = true
         textView.backgroundColor = .textBackgroundColor
         ImageGenPromptPlainTextFieldSettings.applyUnicodePlainTextInputDefaults(to: textView)
+        textView.isContinuousSpellCheckingEnabled = continuousSpellChecking
         textView.textContainerInset = NSSize(width: 4, height: 5)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
