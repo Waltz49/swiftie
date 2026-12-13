@@ -49,7 +49,7 @@ enum ImageGenPromptDefaultsStore {
 
     private static let factoryCaptionSystemPrompt =
         "Analyze the provided image thoroughly and write a highly detailed, visually rich, "
-        + "{caption_word_count}-word caption."
+        + "{CAPTION_WORD_COUNT}-word caption."
 
     static func configKey(function: WorkflowFunction, kind: FieldKind) -> String {
         switch kind {

@@ -72,6 +72,21 @@ final class DirectoryHistory {
         )
     }
 
+    struct DirectorySortSnapshot: Equatable {
+        let sortMode: String
+        let sortReversed: Bool
+    }
+
+    /// Newest pure-directory level on the back stack (skips specific-files / reference-graph entries).
+    func sortFromNearestPureDirectoryLevel() -> DirectorySortSnapshot? {
+        for entry in backward.reversed() {
+            if entry.specificFilesActive || entry.referenceGraphActive { continue }
+            guard entry.directory != nil else { continue }
+            return DirectorySortSnapshot(sortMode: entry.sortMode, sortReversed: entry.sortReversed)
+        }
+        return nil
+    }
+
     func applyEntry(_ entry: Entry, to fileData: FileDataModel) {
         if let path = entry.currentPath,
            FileDataModel.indexInDisplayedList(path: path, in: fileData.displayedImages) != nil {

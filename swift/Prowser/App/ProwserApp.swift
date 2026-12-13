@@ -149,17 +149,36 @@ final class DirectoryLoadCoordinator {
 
     /// Port of Python `load_file_with_directory_thumbnails`: open the file in browse and
     /// populate `displayedImages` from its parent directory so exiting browse shows the full dir.
-    func loadFileWithDirectoryThumbnails(_ targetFile: String) {
+    func loadFileWithDirectoryThumbnails(
+        _ targetFile: String,
+        inheritSortFromDirectoryStack: Bool = false
+    ) {
         guard FileManager.default.fileExists(atPath: targetFile) else { return }
 
         cancelPendingDirectoryLoad()
         appState.clearBrowseReturnState()
-        appState.setSpecificFilesActive(false)
+        let leavingPureDirectory = !appState.specificFilesActive && !appState.referenceGraphActive
+        // Capture specific-files / reference-graph before this open replaces them.
+        // Esc from the new folder's thumbnails returns to that stacked level.
         appState.directoryHistory.saveCurrent(
             fileData: appState.fileData,
             config: appState.config,
             selection: appState.selection
         )
+        appState.setSpecificFilesActive(false)
+        if appState.referenceGraphActive {
+            appState.clearReferenceGraphPresentation()
+        }
+
+        if inheritSortFromDirectoryStack, !leavingPureDirectory {
+            let snapshot = appState.directoryHistory.sortFromNearestPureDirectoryLevel()
+                ?? DirectoryHistory.DirectorySortSnapshot(
+                    sortMode: SortMode.date.rawValue,
+                    sortReversed: false
+                )
+            appState.config.updateSetting("sort_mode", value: snapshot.sortMode)
+            appState.config.updateSetting("sort_reversed", value: snapshot.sortReversed)
+        }
 
         if appState.config.string(forKey: "sort_mode", default: "date") == SortMode.duplicates.rawValue {
             appState.config.updateSetting("sort_mode", value: SortMode.date.rawValue)

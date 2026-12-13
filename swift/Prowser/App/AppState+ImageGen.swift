@@ -138,23 +138,24 @@ extension AppState {
             return
         }
         let wantBrowse = forceEnterBrowse || !imageGen.progressiveBrowseWasOpened
+        let parent = FileDataModel.parentDirectory(of: path)
+            ?? URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path
+        // Same rule as an Organize favorite that points at an image: stack the current
+        // level and browse the file's directory, unless this already is that directory
+        // in a normal folder view (not specific files, reference graph, or another listing).
+        let openDirectoryLevel = thumbnailContextWouldChange(forNewDirectory: parent)
         if inPlace {
             if !wantBrowse { return }
-            if fileData.currentViewMode == .browse { return }
+            if fileData.currentViewMode == .browse, !openDirectoryLevel { return }
         }
 
-        let parent = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path
-        let currentParent = fileData.currentDirectory.map {
-            URL(fileURLWithPath: $0).standardizedFileURL.path
-        }
-        let needsBrowseLevel = currentParent != parent || specificFilesActive
-
-        if needsBrowseLevel {
-            if forceEnterBrowse, currentParent != parent {
-                displaceCurrentLevelIfOpeningNewDirectory(path)
+        if openDirectoryLevel {
+            if wantBrowse {
+                directoryLoader.loadFileWithDirectoryThumbnails(
+                    path,
+                    inheritSortFromDirectoryStack: true
+                )
             }
-            setSpecificFilesActive(false)
-            openImageInBrowse(path: path, saveHistory: false)
         } else {
             ensureImageListedForBrowse(path: path)
             fileData.setCurrentImagePath(path)
