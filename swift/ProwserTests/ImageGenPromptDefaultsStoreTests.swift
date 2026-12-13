@@ -3,25 +3,24 @@ import XCTest
 
 final class ImageGenPromptDefaultsStoreTests: XCTestCase {
     @MainActor
-    func testImagePromptFactoryDefaultIsBlank() {
-        for function in ImageGenPromptDefaultsStore.WorkflowFunction.allCases {
-            XCTAssertEqual(
-                ImageGenPromptDefaultsStore.factoryDefault(function: function, kind: .imagePrompt),
-                ""
-            )
-        }
+    func testCreateImagePromptFactoryFromProfile() {
+        XCTAssertTrue(
+            ImageGenPromptDefaultsStore.factoryDefault(function: .create, kind: .imagePrompt)
+                .contains("poodle")
+        )
     }
 
     @MainActor
-    func testSystemPromptFactoryMatchesLegacyUnifiedDefault() {
-        let expected = ImageGenPromptDefaultsStore.imageGenerationSystemPromptFactoryDefault
-        XCTAssertTrue(expected.contains("90 word image prompt"))
-        for function in ImageGenPromptDefaultsStore.WorkflowFunction.allCases {
-            XCTAssertEqual(
-                ImageGenPromptDefaultsStore.factoryDefault(function: function, kind: .systemPrompt),
-                expected
-            )
-        }
+    func testCreateSystemPromptUsesDescriptiveProse() {
+        let text = ImageGenPromptDefaultsStore.factoryDefault(function: .create, kind: .systemPrompt)
+        XCTAssertTrue(text.contains("descriptive prose"))
+        XCTAssertFalse(text.contains("documentary prose"))
+    }
+
+    @MainActor
+    func testEditSystemPromptFactoryUsesDocumentaryProse() {
+        let text = ImageGenPromptDefaultsStore.factoryDefault(function: .edit, kind: .systemPrompt)
+        XCTAssertTrue(text.contains("documentary prose"))
     }
 
     @MainActor
@@ -42,10 +41,10 @@ final class ImageGenPromptDefaultsStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testCaptionSystemFactoryMatchesLmStudioDefaults() {
-        XCTAssertEqual(
-            ImageGenPromptDefaultsStore.factoryCaptionSystemPromptDefault(),
-            LmStudioCaptionService.captionFactoryDefaults().systemPrompt
+    func testCaptionSystemFactoryUsesProfilePlaceholder() {
+        XCTAssertTrue(
+            ImageGenPromptDefaultsStore.factoryCaptionSystemPromptDefault()
+                .contains("{caption_word_count}")
         )
     }
 

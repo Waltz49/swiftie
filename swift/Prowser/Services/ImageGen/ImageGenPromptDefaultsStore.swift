@@ -16,12 +16,40 @@ enum ImageGenPromptDefaultsStore {
         case systemPrompt
     }
 
-    /// Shared factory default for flux system-prompt reset (all image-gen workflows).
+    /// Factory default for flux system-prompt reset (edit / expand / infill when not overridden in settings).
     static let imageGenerationSystemPromptFactoryDefault =
         "* Respond with a 90 word image prompt (a description of a scene).\n\n" +
         "* No commentary, no conversation.\n\n" +
         "* If image provided, base your response on the image.\n\n" +
         "* Retain all details you receive from the user. Answer in documentary prose."
+
+    private static let factoryCreateImagePrompt =
+        "A picture of a poodle.\n" +
+        "Slurping up a noodle.\n" +
+        "Rendered as a doodle.\n" +
+        "In a lined spiral notebook."
+
+    private static let factoryCreateNegativePrompt =
+        "Blurry, disfigured, bad anatomy, missing fingers."
+
+    private static let factoryCreateSystemPrompt =
+        "* Respond with a 90 word image prompt (a description of a scene).\n\n" +
+        "* No commentary, no conversation.\n\n" +
+        "* If image provided, base your response on the image.\n\n" +
+        "* Retain all details you receive from the user. Answer in descriptive prose."
+
+    private static let factoryEditImagePrompt =
+        "Add poodles, noodles, doodles and depth."
+
+    private static let factoryExpandImagePrompt =
+        "Extend this image by continuing the existing theme and environment."
+
+    private static let factoryInfillImagePrompt =
+        "Infill while preserving the unmasked image."
+
+    private static let factoryCaptionSystemPrompt =
+        "Analyze the provided image thoroughly and write a highly detailed, visually rich, "
+        + "{caption_word_count}-word caption."
 
     static func configKey(function: WorkflowFunction, kind: FieldKind) -> String {
         switch kind {
@@ -37,16 +65,32 @@ enum ImageGenPromptDefaultsStore {
     static let captionSystemPromptTemplateKey = "prompt_defaults_caption_system_prompt"
 
     static func factoryDefault(function: WorkflowFunction, kind: FieldKind) -> String {
-        switch kind {
-        case .imagePrompt, .negativePrompt:
-            return ""
-        case .systemPrompt:
+        switch (function, kind) {
+        case (.create, .imagePrompt):
+            return factoryCreateImagePrompt
+        case (.create, .negativePrompt):
+            return factoryCreateNegativePrompt
+        case (.create, .systemPrompt):
+            return factoryCreateSystemPrompt
+        case (.edit, .imagePrompt):
+            return factoryEditImagePrompt
+        case (.edit, .systemPrompt):
             return imageGenerationSystemPromptFactoryDefault
+        case (.expand, .imagePrompt):
+            return factoryExpandImagePrompt
+        case (.expand, .systemPrompt):
+            return imageGenerationSystemPromptFactoryDefault
+        case (.infill, .imagePrompt):
+            return factoryInfillImagePrompt
+        case (.infill, .systemPrompt):
+            return imageGenerationSystemPromptFactoryDefault
+        case (_, .negativePrompt):
+            return ""
         }
     }
 
     static func factoryCaptionSystemPromptDefault() -> String {
-        LmStudioCaptionService.captionFactoryDefaults().systemPrompt
+        factoryCaptionSystemPrompt
     }
 
     static func resetText(

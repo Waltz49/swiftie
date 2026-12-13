@@ -47,27 +47,18 @@ struct PromptDefaultsSettingsTab: View {
                     SettingsPreferencePanel {
                         promptDefaultField(
                             label: "Image Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .create,
-                                kind: .imagePrompt
-                            ),
-                            factoryDefault: ""
+                            function: .create,
+                            kind: .imagePrompt
                         )
                         promptDefaultField(
                             label: "Negative prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .create,
-                                kind: .negativePrompt
-                            ),
-                            factoryDefault: ""
+                            function: .create,
+                            kind: .negativePrompt
                         )
                         promptDefaultField(
                             label: "System Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .create,
-                                kind: .systemPrompt
-                            ),
-                            factoryDefault: ImageGenPromptDefaultsStore.imageGenerationSystemPromptFactoryDefault
+                            function: .create,
+                            kind: .systemPrompt
                         )
                     }
                 }
@@ -80,19 +71,13 @@ struct PromptDefaultsSettingsTab: View {
                     SettingsPreferencePanel {
                         promptDefaultField(
                             label: "Image Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .edit,
-                                kind: .imagePrompt
-                            ),
-                            factoryDefault: ""
+                            function: .edit,
+                            kind: .imagePrompt
                         )
                         promptDefaultField(
                             label: "System Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .edit,
-                                kind: .systemPrompt
-                            ),
-                            factoryDefault: ImageGenPromptDefaultsStore.imageGenerationSystemPromptFactoryDefault
+                            function: .edit,
+                            kind: .systemPrompt
                         )
                     }
                 }
@@ -105,19 +90,13 @@ struct PromptDefaultsSettingsTab: View {
                     SettingsPreferencePanel {
                         promptDefaultField(
                             label: "Image Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .expand,
-                                kind: .imagePrompt
-                            ),
-                            factoryDefault: ""
+                            function: .expand,
+                            kind: .imagePrompt
                         )
                         promptDefaultField(
                             label: "System Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .expand,
-                                kind: .systemPrompt
-                            ),
-                            factoryDefault: ImageGenPromptDefaultsStore.imageGenerationSystemPromptFactoryDefault
+                            function: .expand,
+                            kind: .systemPrompt
                         )
                     }
                 }
@@ -130,19 +109,13 @@ struct PromptDefaultsSettingsTab: View {
                     SettingsPreferencePanel {
                         promptDefaultField(
                             label: "Image Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .infill,
-                                kind: .imagePrompt
-                            ),
-                            factoryDefault: ""
+                            function: .infill,
+                            kind: .imagePrompt
                         )
                         promptDefaultField(
                             label: "System Prompt",
-                            key: ImageGenPromptDefaultsStore.configKey(
-                                function: .infill,
-                                kind: .systemPrompt
-                            ),
-                            factoryDefault: ImageGenPromptDefaultsStore.imageGenerationSystemPromptFactoryDefault
+                            function: .infill,
+                            kind: .systemPrompt
                         )
                     }
                 }
@@ -155,7 +128,7 @@ struct PromptDefaultsSettingsTab: View {
                     SettingsPreferencePanel {
                         promptDefaultField(
                             label: "System Prompt",
-                            key: ImageGenPromptDefaultsStore.captionSystemPromptTemplateKey,
+                            configKey: ImageGenPromptDefaultsStore.captionSystemPromptTemplateKey,
                             factoryDefault: ImageGenPromptDefaultsStore.factoryCaptionSystemPromptDefault()
                         )
                     }
@@ -180,11 +153,27 @@ struct PromptDefaultsSettingsTab: View {
         }
     }
 
-    private func promptDefaultField(label: String, key: String, factoryDefault: String) -> some View {
+    private func promptDefaultField(
+        label: String,
+        function: ImageGenPromptDefaultsStore.WorkflowFunction,
+        kind: ImageGenPromptDefaultsStore.FieldKind
+    ) -> some View {
+        promptDefaultField(
+            label: label,
+            configKey: ImageGenPromptDefaultsStore.configKey(function: function, kind: kind),
+            factoryDefault: ImageGenPromptDefaultsStore.factoryDefault(function: function, kind: kind)
+        )
+    }
+
+    private func promptDefaultField(
+        label: String,
+        configKey: String,
+        factoryDefault: String
+    ) -> some View {
         let _ = appState.config.settingsEditRevision
         let binding = SettingsSupport.stringBinding(
             config: appState.config,
-            key: key,
+            key: configKey,
             default: factoryDefault
         ) {
             appState.config.applySettingsChange(emit: appState.eventBus)
