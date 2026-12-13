@@ -63,6 +63,16 @@ final class ImageGenPromptSentenceCaseTests: XCTestCase {
         XCTAssertEqual(out, "Foobar.")
     }
 
+    func testCollapsesSpacesBeforeComma() {
+        let out = ImageGenPromptSentenceCase.normalized("foo  , bar")
+        XCTAssertEqual(out, "Foo, bar.")
+    }
+
+    func testCollapsesTabsBeforeComma() {
+        let out = ImageGenPromptSentenceCase.normalized("foo\t\t, bar")
+        XCTAssertEqual(out, "Foo, bar.")
+    }
+
     func testAfterPromptExitDoesNotLowercase() {
         let out = ImageGenPromptSentenceCase.afterPromptExit("HELLO world")
         XCTAssertEqual(out, "HELLO world")

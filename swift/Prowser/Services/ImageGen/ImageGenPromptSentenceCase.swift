@@ -16,6 +16,8 @@ enum ImageGenPromptSentenceCase {
     private static let horizontalBlankRegex = try! NSRegularExpression(pattern: #"[ \t]+"#)
     /// Spaces/tabs before a period (not newlines): ``"foobar  ."`` → ``"foobar."``.
     private static let spaceBeforePeriodRegex = try! NSRegularExpression(pattern: #"[ \t]+\."#)
+    /// Spaces/tabs before a comma (not newlines): ``"foobar  ,"`` → ``"foobar,"``.
+    private static let spaceBeforeCommaRegex = try! NSRegularExpression(pattern: #"[ \t]+,"#)
     /// Ensure a space after sentence punctuation when the next character is not whitespace.
     private static let missingSpaceAfterPunctRegex = try! NSRegularExpression(pattern: #"[.,:;?!](?=[^\s])"#)
 
@@ -194,7 +196,8 @@ enum ImageGenPromptSentenceCase {
     }
 
     private static func normalizePeriodSpacing(_ text: String) -> String {
-        var result = replaceMatches(in: text, regex: spaceBeforePeriodRegex, with: ".")
+        var result = replaceMatches(in: text, regex: spaceBeforeCommaRegex, with: ",")
+        result = replaceMatches(in: result, regex: spaceBeforePeriodRegex, with: ".")
         result = result.replacingOccurrences(of: ",.", with: ".")
         // Comma removal can leave blanks before the period again (e.g. "foo ,." → "foo .").
         return replaceMatches(in: result, regex: spaceBeforePeriodRegex, with: ".")
