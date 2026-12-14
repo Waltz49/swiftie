@@ -192,7 +192,7 @@ Mac-style collapsible groups (`CollapsibleSettingsSection`, `SettingsPreferenceC
 - [x] Copy user comment
 - [~] Lock / Unlock files (⌘L / ⇧⌘L — in Edit menu; Python also in Tools)
 - [x] Edit with external editor (⌘E)
-- [x] Rename with Custom Prefix… (⌘N) — `RenamePrefixSheet` + `RenamePrefixService`/`RenamePrefixPlanner` (names, 3-phase plan, dates, .prsort locks, metadata migration; CNN/CLIP/face MD5 feature hand-off not ported)
+- [x] Rename with Custom Prefix… (⌘N) — `RenamePrefixSheet` + `RenamePrefixService`/`RenamePrefixPlanner` (names, 3-phase plan, dates, .prsort locks, metadata migration, CNN/CLIP/Vision/face/thumbnail cache hand-off via `RenameCacheHandoff`)
 - [~] Convert Image Format… (⌘M)
 - [x] Resize… (⌘⇧Z)
 
@@ -481,7 +481,7 @@ Swift reads/writes the same profile `settings.json` as Python. Items marked **do
 
 1. **Gate testing** — profile round-trip, `--min` build, PySide6 UI removal
 2. **Slideshow3 full parity** (floating frames)
-3. **Rename-prefix CNN/CLIP/face MD5 cache hand-off** after bulk rename
+3. ~~**Rename-prefix CNN/CLIP/face MD5 cache hand-off** after bulk rename~~ (done — `RenameCacheHandoff`)
 4. **PF Keys / Hidden Gems help** dialogs
 5. **Image-gen voice input** (stub remains in `ImageGenActionButtons`; favorite user prompts library ported)
 ## Build variants

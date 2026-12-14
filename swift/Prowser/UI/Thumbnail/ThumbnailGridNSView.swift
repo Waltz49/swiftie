@@ -850,30 +850,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         scheduleLoadVisibleThumbnails(debounced: false)
     }
 
-    /// ⌘R light refresh: drop loaded pixmaps smaller than the current generation size so decode can upsize.
-    func invalidateUndersizedLoadedThumbnailsForRefresh() {
-        let target = thumbnailGenerationPixelSize()
-        var undersized: [String] = []
-        for (path, image) in thumbnails {
-            let maxDim = Self.maxPixelDimension(of: image)
-            guard maxDim > 0 else { continue }
-            if maxDim < target {
-                undersized.append(path)
-            }
-        }
-        invalidateThumbnails(for: undersized)
-    }
-
-    static func maxPixelDimension(of image: NSImage) -> Int {
-        if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
-           rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-            return max(rep.pixelsWide, rep.pixelsHigh)
-        }
-        let size = image.size
-        guard size.width > 0, size.height > 0 else { return 0 }
-        return Int(max(size.width, size.height).rounded(.up))
-    }
-
     /// Drop view-layer pixmaps for paths no longer in the list (Python `reorder_thumbnails` reuse).
     func pruneThumbnails(keeping paths: Set<String>) {
         guard !paths.isEmpty || !thumbnails.isEmpty || !loadingPaths.isEmpty else { return }
@@ -883,64 +859,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         needsDisplay = true
     }
 
-    internal func setThumbnailForTesting(_ image: NSImage, for path: String) {
-        thumbnails[path] = image
-    }
-
-    internal func thumbnailForTesting(path: String) -> NSImage? {
-        thumbnails[path]
-    }
-
-    /// Move in-memory pixmap state when files are renamed on disk (Python canvas `image_path` remap).
-    func remapThumbnailPaths(_ renameMap: [String: String]) {
-        let changes = renameMap.filter { $0.key != $0.value }
-        guard !changes.isEmpty else { return }
-
-        func resolvedOldKey(for path: String) -> String? {
-            if changes[path] != nil { return path }
-            let standard = URL(fileURLWithPath: path).standardizedFileURL.path
-            for old in changes.keys {
-                if URL(fileURLWithPath: old).standardizedFileURL.path == standard {
-                    return old
-                }
-            }
-            return nil
-        }
-
-        var repaintIndices = Set<Int>()
-        for (old, new) in changes {
-            if let image = thumbnails.removeValue(forKey: old) {
-                thumbnails[new] = image
-            }
-            if loadingPaths.remove(old) != nil {
-                loadingPaths.insert(new)
-            }
-            if let dimensions = imageDimensionCache.removeValue(forKey: old) {
-                imageDimensionCache[new] = dimensions
-            }
-        }
-
-        for index in imagePaths.indices {
-            guard let oldKey = resolvedOldKey(for: imagePaths[index]),
-                  let newPath = changes[oldKey] else { continue }
-            if imagePaths[index] != newPath {
-                imagePaths[index] = newPath
-                repaintIndices.insert(index)
-            }
-        }
-
-        if repaintIndices.count > 48 {
-            needsDisplay = true
-        } else {
-            for index in repaintIndices {
-                setNeedsDisplay(cellFrame(for: index))
-            }
-            if !repaintIndices.isEmpty {
-                needsDisplay = true
-            }
-        }
-    }
-
     /// After browse exit or directory reconcile — warm visible cells from disk/memory before decoding.
     func refreshVisibleThumbnailsAfterBrowseExit() {
         hydrateVisibleThumbnailsFromCacheIfNeeded()
@@ -948,8 +866,9 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     }
 
     func clearThumbnails() {
+        invalidateThumbnailLoadingSession()
         thumbnails.removeAll()
-        loadingPaths.removeAll()
+        imageDimensionCache.removeAll()
         needsDisplay = true
     }
 
@@ -2074,6 +1993,7 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     @MainActor
     private func hydrateVisibleThumbnailsFromCache() async {
         guard thumbnailLoadingActive, let appState, let scrollView = enclosingScrollView else { return }
+        let sessionAtStart = backgroundLoadSession
         let visible = visibleThumbnailIndices(in: scrollView.documentVisibleRect)
         guard !visible.isEmpty else { return }
         let pixelSize = thumbnailGenerationPixelSize()
@@ -2085,8 +2005,10 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         guard !pathsToHydrate.isEmpty else { return }
         let cache = appState.thumbnailCache
         for path in pathsToHydrate {
+            guard sessionAtStart == backgroundLoadSession else { return }
             guard imagePaths.contains(path), thumbnails[path] == nil else { continue }
             guard let cgImage = await cache.cachedThumbnail(for: path, size: pixelSize) else { continue }
+            guard sessionAtStart == backgroundLoadSession, imagePaths.contains(path) else { return }
             let image = NSImage(
                 cgImage: cgImage,
                 size: NSSize(width: cgImage.width, height: cgImage.height)
@@ -2347,20 +2269,24 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         if loadingPaths.contains(path) { return }
         loadingPaths.insert(path)
         let pixelSize = thumbnailGenerationPixelSize()
+        let sessionAtRequest = backgroundLoadSession ?? self.backgroundLoadSession
         gridDelegate?.thumbnailGridNeedsThumbnail(
             path: path,
             size: pixelSize,
             priority: priority,
             queueOrder: queueOrder,
-            backgroundLoadSession: backgroundLoadSession
+            backgroundLoadSession: sessionAtRequest
         ) { [weak self] image in
             Task { @MainActor in
                 guard let self else { return }
                 self.loadingPaths.remove(path)
+                // Rename / clearThumbnails bump the session; never paint a stale decode onto a path
+                // that may now refer to a different file.
+                guard sessionAtRequest == self.backgroundLoadSession else { return }
+                guard self.imagePaths.contains(path) else { return }
                 guard let image else {
                     if self.thumbnailLoadingActive,
-                       self.appState?.fileData.currentViewMode == .thumbnail,
-                       self.imagePaths.contains(path) {
+                       self.appState?.fileData.currentViewMode == .thumbnail {
                         if priority == .visible || priority == .nearVisible {
                             self.scheduleLoadVisibleThumbnails(debounced: true)
                         } else if priority == .background {

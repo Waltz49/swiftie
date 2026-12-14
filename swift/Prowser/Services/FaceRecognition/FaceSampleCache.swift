@@ -133,4 +133,63 @@ enum FaceSampleCache {
         guard let data = try? JSONSerialization.data(withJSONObject: index) else { return }
         try? data.write(to: indexURL(profile: profile), options: .atomic)
     }
+
+    /// Port of `migrate_path_in_index` in `face_sample_cache.py`.
+    @discardableResult
+    static func migratePathInIndex(profile: ProfilePaths, oldPath: String, newPath: String) -> Int {
+        let oldPK = FaceCacheNormalization.normalizePathForFaceCache(oldPath)
+        let newPK = FaceCacheNormalization.normalizePathForFaceCache(newPath)
+        guard oldPK != newPK else { return 0 }
+        let fm = FileManager.default
+        guard let attrs = try? fm.attributesOfItem(atPath: newPath),
+              let modified = attrs[.modificationDate] as? Date,
+              let size = attrs[.size] as? Int else { return 0 }
+        let newMtime = modified.timeIntervalSince1970
+        lock.lock()
+        defer { lock.unlock() }
+        var index = loadIndex(profile: profile)
+        var toProcess: [(oldKey: String, faceKey: String?)] = []
+        for key in index.keys {
+            if key == oldPK {
+                toProcess.append((key, nil))
+            } else if key.hasPrefix(oldPK + "::") {
+                toProcess.append((key, String(key.dropFirst(oldPK.count + 2))))
+            }
+        }
+        var migrated = 0
+        var indexChanged = false
+        let imagesDir = imagesDirectory(profile: profile)
+        for item in toProcess {
+            guard index[item.oldKey] != nil else { continue }
+            let oldThumb = imagesDir.appendingPathComponent("\(FaceCacheNormalization.pathHash(item.oldKey)).png")
+            guard fm.fileExists(atPath: oldThumb.path) else {
+                index.removeValue(forKey: item.oldKey)
+                indexChanged = true
+                continue
+            }
+            let newIdxKey = indexKey(path: newPath, faceKey: item.faceKey)
+            let newThumb = imagesDir.appendingPathComponent("\(FaceCacheNormalization.pathHash(newIdxKey)).png")
+            do {
+                try fm.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+                try fm.copyItem(at: oldThumb, to: newThumb)
+                try? fm.removeItem(at: oldThumb)
+            } catch {
+                continue
+            }
+            index.removeValue(forKey: item.oldKey)
+            index[newIdxKey] = ["mtime": newMtime, "size": Double(size)]
+            migrated += 1
+            indexChanged = true
+        }
+        if indexChanged {
+            saveIndex(profile: profile, index: index)
+        }
+        return migrated
+    }
+
+    static func migratePathsForRename(profile: ProfilePaths, pathMap: [String: String]) {
+        for (oldPath, newPath) in pathMap where oldPath != newPath {
+            _ = migratePathInIndex(profile: profile, oldPath: oldPath, newPath: newPath)
+        }
+    }
 }

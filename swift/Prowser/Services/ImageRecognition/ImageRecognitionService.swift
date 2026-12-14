@@ -1,5 +1,16 @@
 import Foundation
 
+/// Cached CNN/CLIP/Vision vectors captured before a bulk rename (mtime-agnostic).
+struct FeatureRenameSnapshot: Sendable {
+    struct PerPath: Sendable {
+        var cnn: [Float]?
+        var clip: [Float]?
+        var vision: [Float]?
+    }
+
+    var byPath: [String: PerPath]
+}
+
 /// Shared CNN/CLIP feature extraction with disk cache.
 @MainActor
 final class ImageRecognitionService {
@@ -81,6 +92,55 @@ final class ImageRecognitionService {
 
     func flushCaches() {
         cacheManager?.flushCaches()
+    }
+
+    func snapshotFeaturesForRename(paths: [String]) -> FeatureRenameSnapshot {
+        guard let cacheManager else { return FeatureRenameSnapshot(byPath: [:]) }
+        var byPath: [String: FeatureRenameSnapshot.PerPath] = [:]
+        for path in paths {
+            let cnn = cacheManager.peekCNN(path: path)
+            let clip = cacheManager.peekCLIP(path: path)
+            let vision = cacheManager.peekVision(path: path)
+            if cnn != nil || clip != nil || vision != nil {
+                byPath[path] = FeatureRenameSnapshot.PerPath(cnn: cnn, clip: clip, vision: vision)
+            }
+        }
+        return FeatureRenameSnapshot(byPath: byPath)
+    }
+
+    func restoreFeaturesAfterRename(_ snapshot: FeatureRenameSnapshot, pathMap: [String: String]) async {
+        guard let cacheManager else { return }
+        let moves = Self.buildFeatureRenameMoves(snapshot: snapshot, pathMap: pathMap)
+        guard !moves.isEmpty else { return }
+        let manager = cacheManager
+        await Task.detached(priority: .utility) {
+            manager.bulkRestoreAfterRename(moves: moves)
+        }.value
+    }
+
+    nonisolated static func buildFeatureRenameMoves(
+        snapshot: FeatureRenameSnapshot,
+        pathMap: [String: String]
+    ) -> [FeatureRenameRestoreMove] {
+        var moves: [FeatureRenameRestoreMove] = []
+        moves.reserveCapacity(min(pathMap.count, snapshot.byPath.count))
+        for (oldPath, newPath) in pathMap {
+            guard let perPath = snapshot.byPath[oldPath] else { continue }
+            guard perPath.cnn != nil || perPath.clip != nil || perPath.vision != nil else { continue }
+            guard let attrs = fileAttributes(for: newPath) else { continue }
+            moves.append(
+                FeatureRenameRestoreMove(
+                    oldPath: oldPath,
+                    newPath: newPath,
+                    mtime: attrs.mtime,
+                    size: attrs.size,
+                    cnn: perPath.cnn,
+                    clip: perPath.clip,
+                    vision: perPath.vision
+                )
+            )
+        }
+        return moves
     }
 
     /// Vision feature prints (⌘K fallback when ResNet Core ML is not installed).

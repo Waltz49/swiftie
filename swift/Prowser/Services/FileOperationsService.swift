@@ -288,9 +288,21 @@ final class FileOperationsService {
         }
 
         do {
+            let snapshot: RenameCacheSnapshot? = appState.map {
+                RenameCacheHandoff.capture(appState: $0, paths: [path])
+            }
             let resultPath = try rename(path: path, to: newFilename)
             guard let appState else { return .renamed(newPath: resultPath, displayName: newFilename) }
             DirectoryRefreshService.applyImagePathRenames(appState: appState, renameMap: [path: resultPath])
+            if let snapshot {
+                Task {
+                    await RenameCacheHandoff.restore(
+                        appState: appState,
+                        pathMap: [path: resultPath],
+                        snapshot: snapshot
+                    )
+                }
+            }
             appState.fileData.setCurrentImagePath(resultPath)
             appState.selection.selectedFiles = [resultPath]
             if appState.fileData.currentViewMode == .browse {

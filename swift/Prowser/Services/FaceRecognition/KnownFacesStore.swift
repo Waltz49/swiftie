@@ -140,6 +140,34 @@ final class KnownFacesStore: @unchecked Sendable {
         saveSubjects(subjects)
     }
 
+    /// Port of `update_sample_paths_for_rename` in `known_faces_manager.py`.
+    @discardableResult
+    func updateSamplePathsForRename(pathMap: [String: String]) -> Int {
+        var normMap: [String: String] = [:]
+        for (oldPath, newPath) in pathMap where !oldPath.isEmpty && !newPath.isEmpty && oldPath != newPath {
+            let oldNorm = FaceCacheNormalization.normalizePathForFaceCache(oldPath)
+            let newNorm = FaceCacheNormalization.normalizePathForFaceCache(newPath)
+            normMap[oldNorm] = newNorm
+        }
+        guard !normMap.isEmpty else { return 0 }
+        var subjects = loadSubjects()
+        var updated = 0
+        for subjectIndex in subjects.indices {
+            for sampleIndex in subjects[subjectIndex].samples.indices {
+                guard let path = subjects[subjectIndex].samples[sampleIndex].path, !path.isEmpty else { continue }
+                let norm = FaceCacheNormalization.normalizePathForFaceCache(path)
+                if let mapped = normMap[norm] {
+                    subjects[subjectIndex].samples[sampleIndex].path = mapped
+                    updated += 1
+                }
+            }
+        }
+        if updated > 0 {
+            saveSubjects(subjects)
+        }
+        return updated
+    }
+
     func subjectIDForQuickPerson(createIfMissing: Bool) -> String? {
         var subjects = loadSubjects()
         if let existing = subjects.first(where: { $0.name == Self.quickPersonSubjectName }) {

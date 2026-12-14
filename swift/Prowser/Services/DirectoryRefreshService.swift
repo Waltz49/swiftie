@@ -495,17 +495,22 @@ enum DirectoryRefreshService {
             && !hasOrphanedPlaceholders
     }
 
-    /// Light refresh when directory listing is unchanged (⌘R) — avoid O(n) main-thread stats + full pixmap drop.
+    /// Light refresh when directory listing is unchanged (⌘R) — skip directory rescan; rebuild
+    /// grid pixmaps from memory/disk cache or source files.
     static func refreshThumbnailPresentation(appState: AppState) {
         refreshModifiedDisplayedImagesIfNeeded(appState: appState)
         reconcileThumbnailGridListing(appState: appState)
         appState.thumbnailInvalidationGeneration += 1
         appState.listViewHost?.thumbnailRefreshToken = appState.thumbnailInvalidationGeneration
         if appState.fileData.currentViewMode == .thumbnail {
-            appState.thumbnailGridHost?.invalidateUndersizedLoadedThumbnailsForRefresh()
+            let paths = appState.fileData.displayedImages
+            appState.thumbnailGridHost?.clearThumbnails()
+            Task { await appState.thumbnailCache.invalidateMemory(for: paths) }
+            appState.thumbnailGridHost?.refreshVisibleThumbnailsAfterBrowseExit()
+        } else {
+            appState.thumbnailGridHost?.startBackgroundThumbnailLoadingIfNeeded()
+            appState.thumbnailGridHost?.setNeedsDisplay(appState.thumbnailGridHost?.bounds ?? .zero)
         }
-        appState.thumbnailGridHost?.startBackgroundThumbnailLoadingIfNeeded()
-        appState.thumbnailGridHost?.setNeedsDisplay(appState.thumbnailGridHost?.bounds ?? .zero)
     }
 
     /// Grid can lag `displayedImages` when the loading canvas suppresses path sync; repair without a full rescan.
@@ -520,18 +525,35 @@ enum DirectoryRefreshService {
         grid.reconcileDisplayedPathsIfNeeded(displayed)
     }
 
-    /// Update model, selection, grid pixmaps, and drop stale cache keys after on-disk renames.
+    /// Update model + selection paths after on-disk renames.
+    /// Does **not** preserve grid pixmaps: remapping them across mass renames caused wrong icons.
+    /// Callers that need a resorted listing should follow with ``reloadListingAfterRename``.
     static func applyImagePathRenames(appState: AppState, renameMap: [String: String]) {
-        let changes = renameMap.filter { $0.key != $0.value }
+        var changes: [String: String] = [:]
+        for (old, new) in renameMap where old != new {
+            guard let nOld = FileDataModel.normalizePath(old),
+                  let nNew = FileDataModel.normalizePath(new),
+                  nOld != nNew else { continue }
+            changes[nOld] = nNew
+        }
         guard !changes.isEmpty else { return }
 
         func mapPath(_ path: String) -> String {
+            if let normalized = FileDataModel.normalizePath(path), let mapped = changes[normalized] {
+                return mapped
+            }
             if let mapped = changes[path] { return mapped }
             for (old, new) in changes where FileDataModel.pathsReferToSameFile(path, old) {
                 return new
             }
             return path
         }
+
+        ThumbnailFilenameOverlayCache.shared.removeEntries(
+            forPaths: Set(changes.keys).union(changes.values)
+        )
+        let cachePaths = Array(Set(changes.keys).union(changes.values))
+        Task { await appState.thumbnailCache.invalidateMemory(for: cachePaths) }
 
         let displayed = appState.fileData.displayedImages
         let remappedDisplayed = displayed.map(mapPath)
@@ -551,14 +573,37 @@ enum DirectoryRefreshService {
             appState.selection.selectedFiles = mappedSelection
         }
 
-        appState.thumbnailGridHost?.remapThumbnailPaths(renameMap)
-        let oldPaths = Array(changes.keys)
-        invalidateThumbnails(
-            appState: appState,
-            paths: oldPaths,
-            diskAlreadyRemoved: true,
-            refreshDiskSnapshots: false
+        for path in changes.keys {
+            appState.previewPaneCache.invalidateIfPresent(in: Set([path]))
+        }
+
+        // Drop in-memory icons for renamed paths so cells cannot keep a neighbor's pixmap.
+        appState.thumbnailGridHost?.invalidateThumbnails(for: cachePaths)
+        appState.thumbnailGridHost?.startBackgroundThumbnailLoadingIfNeeded()
+    }
+
+    /// Synchronous post-rename listing: scan + current display sort + replace grid icons.
+    /// Avoids ``refreshDirectory``'s async task / light-path, which left remapped name-sort
+    /// folders looking unchanged until restart.
+    static func reloadListingAfterRename(appState: AppState, directory: String) {
+        let pattern = appState.filterSettings.filterPattern
+        let scanned = DirectoryScanner.scanDirectory(
+            at: directory,
+            extensions: appState.config.imageExtensions,
+            filterPattern: pattern
         )
+        let ordered = DisplayOrderService.applyDisplayOrder(
+            scanned,
+            appState: appState,
+            trustPreSortedFromDirectoryLoad: false
+        )
+        NSLog(
+            "[RenamePrefix] reloadListingAfterRename dir=%@ scanned=%d ordered=%d priorDisplayed=%d",
+            directory, scanned.count, ordered.count, appState.fileData.displayedImages.count
+        )
+        appState.thumbnailGridHost?.clearThumbnails()
+        appState.fileData.setDisplayedImages(ordered)
+        appState.thumbnailGridHost?.refreshVisibleThumbnailsAfterBrowseExit()
     }
 
     /// After browse exit, drop trashed paths from the model and sync grid paths (Python ``close_browse_view_action``).

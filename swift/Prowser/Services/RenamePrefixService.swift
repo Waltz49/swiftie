@@ -6,8 +6,8 @@ import Foundation
 /// `_highlight_first_non_locked_after_rename` in `files/file_operations_manager.py`.
 ///
 /// Pure planning algorithms live in ``RenamePrefixPlanner``; the dialog is ``RenamePrefixSheet``.
-/// Feature-cache (CNN/CLIP/face) MD5 hand-off is not ported: those caches live in the Python
-/// workers, which are flushed/paused around the rename and resumed afterwards.
+/// Similarity caches are preserved via ``RenameCacheHandoff`` (bulk in-memory rekey).
+/// After rename, the listing is re-scanned/sorted and thumbnails are regenerated (not remapped).
 @MainActor
 final class RenamePrefixService {
     typealias Options = RenamePrefixPlanner.Options
@@ -284,18 +284,18 @@ final class RenamePrefixService {
         pending = nil
         guard let options else { return }
         if context.bypassDialog {
-            continueRename(context: context, options: options)
+            Task { await continueRename(context: context, options: options) }
         } else {
             // Let the sheet dismiss before the synchronous rename shows its own panels.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                self?.continueRename(context: context, options: options)
+                Task { await self?.continueRename(context: context, options: options) }
             }
         }
     }
 
     // MARK: - Post-dialog flow
 
-    private func continueRename(context: PendingRename, options: Options) {
+    private func continueRename(context: PendingRename, options: Options) async {
         guard let appState else { return }
         let config = appState.config
         let fm = FileManager.default
@@ -439,6 +439,11 @@ final class RenamePrefixService {
         // --------- SORT LOGIC ------------------
         var originalDisplayedOrder: [String]?
         progress.updateStatus(label: "Sorting images...")
+
+        let renameCacheSnapshot = RenameCacheHandoff.capture(
+            appState: appState,
+            paths: imagesToRename
+        )
 
         // Partial selection always uses thumbnail-list order (ignore dialog date sort).
         if sortMode == .order || isPartialSelection {
@@ -754,6 +759,7 @@ final class RenamePrefixService {
         // ---- Preserve lock status: rewrite .prsort with new names (locked first, in saved order) ----
         writePrsortAfterRename(
             directory: targetDirectory,
+            displayedImages: displayedImages,
             imagesToRename: imagesToRename,
             targetMappings: targetMappings,
             lockedFilesOrder: lockedFilesOrder
@@ -806,6 +812,16 @@ final class RenamePrefixService {
             }
         }
 
+        progress.updateStatus(label: "Migrating similarity caches...")
+        let restoreMap = Dictionary(
+            uniqueKeysWithValues: targetMappings.map { ($0.source, $0.target) }
+        )
+        await RenameCacheHandoff.restore(
+            appState: appState,
+            pathMap: restoreMap,
+            snapshot: renameCacheSnapshot
+        )
+
         progress.update(value: totalOperations + 1, label: "Writing metadata to disk")
         appState.metadataCache.saveIfNeeded()
         progress.close()
@@ -834,7 +850,6 @@ final class RenamePrefixService {
             )
         }
 
-        notifyThumbnailsChanged(dateChangedPaths)
         let renamedCount = actualRenames.count
         appState.status.show("Successfully renamed \(renamedCount) \(RenamePrefixPlanner.fileString(renamedCount))")
     }
@@ -843,20 +858,27 @@ final class RenamePrefixService {
 
     private func writePrsortAfterRename(
         directory: String,
+        displayedImages: [String],
         imagesToRename: [String],
         targetMappings: [Mapping],
         lockedFilesOrder: [String]
     ) {
         let fm = FileManager.default
-        var oldToNewName: [String: String] = [:]
-        var oldToNewPath: [String: String] = [:]
-        for mapping in targetMappings {
-            oldToNewName[(mapping.source as NSString).lastPathComponent] = (mapping.target as NSString).lastPathComponent
-            oldToNewPath[mapping.source] = mapping.target
-        }
-
         let custom = PrsortIO.readCustomSort(in: directory)
         let lockedFiles = custom?.lockedFilenames ?? []
+        // Partial rename must not replace .prsort with only the selection (wipes unlocked order).
+        // When nothing is locked and there is no existing .prsort, skip the write entirely.
+        if lockedFiles.isEmpty, custom == nil {
+            return
+        }
+
+        var oldToNewName: [String: String] = [:]
+        let normalizedMap = Self.normalizedRenameMap(
+            Dictionary(uniqueKeysWithValues: targetMappings.map { ($0.source, $0.target) })
+        )
+        for mapping in targetMappings {
+            oldToNewName[(mapping.source as NSString).lastPathComponent] = (mapping.target as NSString).lastPathComponent
+        }
 
         // Locked filenames with new names, preserving .prsort order (the ONLY valid use of .prsort ordering)
         var newLockedOrdered: [String] = []
@@ -874,7 +896,8 @@ final class RenamePrefixService {
         var lockedNewPaths: [String] = []
         var lockedNewSet = Set<String>()
         for oldLocked in lockedFilesOrder {
-            if let newPath = oldToNewPath[oldLocked], fm.fileExists(atPath: newPath), lockedNewSet.insert(newPath).inserted {
+            let newPath = Self.mapRenamedPath(oldLocked, renameMap: normalizedMap)
+            if fm.fileExists(atPath: newPath), lockedNewSet.insert(newPath).inserted {
                 lockedNewPaths.append(newPath)
             }
         }
@@ -890,11 +913,12 @@ final class RenamePrefixService {
             }
         }
 
-        // Unlocked paths keep the rename order
+        // Unlocked: full pre-rename visual order, with paths remapped (not only the selection).
         var unlockedNewPaths: [String] = []
         var unlockedNewSet = Set<String>()
-        for oldPath in imagesToRename {
-            let newPath = oldToNewPath[oldPath] ?? oldPath
+        let orderSource = displayedImages.isEmpty ? imagesToRename : displayedImages
+        for oldPath in orderSource {
+            let newPath = Self.mapRenamedPath(oldPath, renameMap: normalizedMap)
             let newName = (newPath as NSString).lastPathComponent
             if !newLockedSet.contains(newName), !lockedNewSet.contains(newPath),
                fm.fileExists(atPath: newPath), unlockedNewSet.insert(newPath).inserted {
@@ -902,18 +926,17 @@ final class RenamePrefixService {
             }
         }
         for mapping in targetMappings where !lockedNewSet.contains(mapping.target) && !unlockedNewSet.contains(mapping.target) {
-            if newLockedSet.contains((mapping.target as NSString).lastPathComponent) {
-                lockedNewPaths.append(mapping.target)
-                lockedNewSet.insert(mapping.target)
-            } else {
-                unlockedNewPaths.append(mapping.target)
-                unlockedNewSet.insert(mapping.target)
+            let target = FileDataModel.normalizePath(mapping.target) ?? mapping.target
+            if newLockedSet.contains((target as NSString).lastPathComponent) {
+                lockedNewPaths.append(target)
+                lockedNewSet.insert(target)
+            } else if fm.fileExists(atPath: target), unlockedNewSet.insert(target).inserted {
+                unlockedNewPaths.append(target)
             }
         }
 
         let filenames = (lockedNewPaths + unlockedNewPaths).map { ($0 as NSString).lastPathComponent }
         do {
-            // Always write is_reversed=False so the exact order is preserved
             try PrsortIO.writeCustomSort(in: directory, filenames: filenames, isReversed: false, locked: newLockedSet)
         } catch {
             NSLog("WARNING: Failed to write .prsort file with lock status after rename: \(error)")
@@ -935,27 +958,30 @@ final class RenamePrefixService {
         let fm = FileManager.default
         appState.beginSuppressDirectoryRefresh()
         // Keep the multi-selection on the renamed files (new paths)
-        let renamedNewPaths = Set(renameMapDict.values.filter { fm.fileExists(atPath: $0) })
+        let renamedNewPaths = Set(renameMapDict.values.compactMap { FileDataModel.normalizePath($0) }.filter { fm.fileExists(atPath: $0) })
 
         let hasLockedFiles = !PrsortIO.lockedFilenames(in: directory).isEmpty
+        let normalizedRenameMap = Self.normalizedRenameMap(renameMapDict)
 
-        // "Sort by Current Order" only keeps the in-place list when the display itself is a custom
-        // order (or locked files pin the order). For date/name/size displays the standard reload
-        // below re-sorts, so renamed files (new names / new dates) move to their proper positions
-        // while everything else stays put.
-        if sortMode == .order, originalDisplaySortMode == .custom || hasLockedFiles {
-            // Preserve the exact visual order of the WHOLE displayed list (not just the selection),
-            // mapping renamed files to their new paths in place so unrenamed files never move.
+        // Preserve on-screen order only for custom/locked displays when rename used "current order".
+        // Name/date/size views must force a full re-scan/re-sort so renamed files move; a light
+        // refresh after in-place path remap keeps the old visual order and looks like a no-op.
+        let preserveVisualOrder = sortMode == .order
+            && (originalDisplaySortMode == .custom || hasLockedFiles)
+
+        if preserveVisualOrder {
             var finalOrder: [String] = []
             var seen = Set<String>()
             for old in displayedImages {
-                let new = renameMapDict[old] ?? old
+                let new = Self.mapRenamedPath(old, renameMap: normalizedRenameMap)
                 if fm.fileExists(atPath: new), seen.insert(new).inserted { finalOrder.append(new) }
             }
-            for mapping in targetMappings where fm.fileExists(atPath: mapping.target) && seen.insert(mapping.target).inserted {
-                finalOrder.append(mapping.target)
+            for mapping in targetMappings {
+                let target = FileDataModel.normalizePath(mapping.target) ?? mapping.target
+                if fm.fileExists(atPath: target), seen.insert(target).inserted {
+                    finalOrder.append(target)
+                }
             }
-            // Include every image in the directory (locked files may not have been renamed)
             let pattern = appState.filterSettings.filterPattern
             let allInDir = DirectoryScanner.scanDirectory(
                 at: directory,
@@ -968,42 +994,60 @@ final class RenamePrefixService {
             if pattern != "*", !pattern.isEmpty {
                 finalOrder = finalOrder.filter { DirectoryScanner.matchesGlob(($0 as NSString).lastPathComponent, pattern: pattern) }
             }
-            // Locked files always at the top
-            if !PrsortIO.lockedFilenames(in: directory).isEmpty {
+            if hasLockedFiles {
                 let (locked, unlocked) = PrsortIO.separateLockedUnlocked(finalOrder)
                 finalOrder = locked + unlocked
             }
 
+            appState.thumbnailGridHost?.clearThumbnails()
             appState.fileData.setDisplayedImages(finalOrder)
+            appState.thumbnailGridHost?.refreshVisibleThumbnailsAfterBrowseExit()
             selectRenamedFiles(renamedNewPaths)
-            // displayed_images already has the NEW paths → no rename map
             highlightFirstNonLockedAfterRename(directory: directory, renameMap: nil, preferredPath: newActivePath)
             return
         }
 
-        // "date" mode: reload from disk (the current display sort places renamed files by their new dates)
-        let hasLocked = !PrsortIO.lockedFilenames(in: directory).isEmpty
+        let hasLocked = hasLockedFiles
         if hasLocked {
-            // Custom sort ensures locked files stay on top (order written to .prsort above)
             appState.config.updateSetting("sort_mode", value: SortMode.custom.rawValue)
         }
         appState.selection.clearPreservingCurrentImage()
-        appState.refreshDirectory()
+        // Synchronous scan+sort+grid reload. Do not use refreshDirectory here: its async task and
+        // light-path left name-sorted partial renames looking unchanged until restart.
+        DirectoryRefreshService.reloadListingAfterRename(appState: appState, directory: directory)
         selectRenamedFiles(renamedNewPaths)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.highlightFirstNonLockedAfterRename(directory: directory, renameMap: renameMapDict, preferredPath: newActivePath)
-            self?.selectRenamedFiles(renamedNewPaths)
-        }
+        highlightFirstNonLockedAfterRename(directory: directory, renameMap: nil, preferredPath: newActivePath)
         if hasLocked { return }
 
-        // Restore the display sort mode; CUSTOM becomes DATE (newest first)
         if originalDisplaySortMode == .custom {
             appState.applySortMode(.date, reversed: false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            self?.highlightFirstNonLockedAfterRename(directory: directory, renameMap: renameMapDict, preferredPath: nil)
+            self?.highlightFirstNonLockedAfterRename(directory: directory, renameMap: nil, preferredPath: nil)
             self?.selectRenamedFiles(renamedNewPaths)
         }
+    }
+
+    private static func normalizedRenameMap(_ renameMap: [String: String]) -> [String: String] {
+        var normalized: [String: String] = [:]
+        for (old, new) in renameMap where old != new {
+            guard let nOld = FileDataModel.normalizePath(old),
+                  let nNew = FileDataModel.normalizePath(new),
+                  nOld != nNew else { continue }
+            normalized[nOld] = nNew
+        }
+        return normalized
+    }
+
+    private static func mapRenamedPath(_ path: String, renameMap: [String: String]) -> String {
+        if let normalized = FileDataModel.normalizePath(path), let mapped = renameMap[normalized] {
+            return mapped
+        }
+        if let mapped = renameMap[path] { return mapped }
+        for (old, new) in renameMap where FileDataModel.pathsReferToSameFile(path, old) {
+            return new
+        }
+        return FileDataModel.normalizePath(path) ?? path
     }
 
     /// Re-select the renamed files under their new paths (the old selection held the old paths).
@@ -1071,10 +1115,12 @@ final class RenamePrefixService {
     }
 
     /// Thumbnail cache keys include mtime, so date-only changes just need the views to reload.
-    private func notifyThumbnailsChanged(_ paths: [String]) {
+    private func notifyThumbnailsChanged(_ paths: [String], invalidateDisk: Bool = true) {
         guard let appState, !paths.isEmpty else { return }
-        let cache = appState.thumbnailCache
-        Task { for path in paths { await cache.invalidate(for: path) } }
+        if invalidateDisk {
+            let cache = appState.thumbnailCache
+            Task { for path in paths { await cache.invalidate(for: path) } }
+        }
         appState.thumbnailInvalidationGeneration += 1
         appState.eventBus.emit(.thumbnailsInvalidated, payload: .strings(paths))
     }

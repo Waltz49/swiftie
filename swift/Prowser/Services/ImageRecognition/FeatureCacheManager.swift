@@ -1,6 +1,17 @@
 import CryptoKit
 import Foundation
 
+/// One feature-cache row to restore under a renamed path after bulk rename.
+struct FeatureRenameRestoreMove: Sendable {
+    let oldPath: String
+    let newPath: String
+    let mtime: Double
+    let size: Int
+    let cnn: [Float]?
+    let clip: [Float]?
+    let vision: [Float]?
+}
+
 /// Swift-native CNN/CLIP feature cache (port of `cache/feature_cache_manager.py`).
 final class FeatureCacheManager: @unchecked Sendable {
     private let cacheRoot: URL
@@ -126,6 +137,102 @@ final class FeatureCacheManager: @unchecked Sendable {
         if !cnnDirs.isEmpty { saveCNN(dirtyDirs: cnnDirs) }
         if !clipDirs.isEmpty { saveCLIP(dirtyDirs: clipDirs) }
         if !visionDirs.isEmpty { saveVision(dirtyDirs: visionDirs) }
+    }
+
+    /// In-memory rekey for mass rename: one flush and one index scrub per cache type (not per file).
+    func bulkRestoreAfterRename(moves: [FeatureRenameRestoreMove]) {
+        guard !moves.isEmpty else { return }
+        var oldCnnKeys: [String] = []
+        var oldClipKeys: [String] = []
+        var oldVisionKeys: [String] = []
+        lock.lock()
+        for move in moves {
+            let oldKey = cacheKey(move.oldPath)
+            let newKey = cacheKey(move.newPath)
+            let pathsDiffer = move.oldPath != move.newPath
+            if pathsDiffer {
+                if cnnCache.removeValue(forKey: oldKey) != nil {
+                    oldCnnKeys.append(oldKey)
+                    cnnDirtyDirs.insert(directoryHash(move.oldPath))
+                }
+                if clipCache.removeValue(forKey: oldKey) != nil {
+                    oldClipKeys.append(oldKey)
+                    clipDirtyDirs.insert(directoryHash(move.oldPath))
+                }
+                if visionCache.removeValue(forKey: oldKey) != nil {
+                    oldVisionKeys.append(oldKey)
+                    visionDirtyDirs.insert(directoryHash(move.oldPath))
+                }
+            }
+            if let cnn = move.cnn {
+                cnnCache[newKey] = (cnn, move.mtime, move.size)
+                cnnDirtyDirs.insert(directoryHash(move.newPath))
+            }
+            if let clip = move.clip {
+                clipCache[newKey] = (clip, move.mtime, move.size)
+                clipDirtyDirs.insert(directoryHash(move.newPath))
+            }
+            if let vision = move.vision {
+                visionCache[newKey] = (vision, move.mtime, move.size)
+                visionDirtyDirs.insert(directoryHash(move.newPath))
+            }
+        }
+        lock.unlock()
+        flushCaches()
+        removeIndexKeys(cacheType: .cnn, keys: oldCnnKeys)
+        removeIndexKeys(cacheType: .clip, keys: oldClipKeys)
+        removeIndexKeys(cacheType: .vision, keys: oldVisionKeys)
+    }
+
+    /// Read CNN vector for rename hand-off without requiring current mtime/size on disk.
+    func peekCNN(path: String) -> [Float]? {
+        let key = cacheKey(path)
+        lock.lock()
+        defer { lock.unlock() }
+        loadDirectoryIfNeeded(cacheType: .cnn, path: path)
+        guard let entry = cnnCache[key], let feat = entry.feature else { return nil }
+        let expected = ModelManifest.resnetFeatureDimension(for: resnetModelSafe)
+        guard feat.count == expected, Self.isPlausibleCNNFeature(feat) else { return nil }
+        return feat
+    }
+
+    func peekCLIP(path: String) -> [Float]? {
+        let key = cacheKey(path)
+        lock.lock()
+        defer { lock.unlock() }
+        loadDirectoryIfNeeded(cacheType: .clip, path: path)
+        guard let entry = clipCache[key], let feat = entry.feature else { return nil }
+        return feat
+    }
+
+    func peekVision(path: String) -> [Float]? {
+        let key = cacheKey(path)
+        lock.lock()
+        defer { lock.unlock() }
+        loadDirectoryIfNeeded(cacheType: .vision, path: path)
+        guard let entry = visionCache[key], let feat = entry.feature else { return nil }
+        return feat
+    }
+
+    private func removeIndexKeys(cacheType: CacheType, keys: [String]) {
+        guard !keys.isEmpty else { return }
+        let indexURL: URL
+        switch cacheType {
+        case .cnn: indexURL = cnnIndexFile
+        case .clip: indexURL = clipIndexFile
+        case .vision: indexURL = visionIndexFile
+        }
+        var index: [String: IndexEntry] = [:]
+        if let data = try? Data(contentsOf: indexURL),
+           let decoded = try? JSONDecoder().decode([String: IndexEntry].self, from: data) {
+            index = decoded
+        }
+        var changed = false
+        for key in keys {
+            if index.removeValue(forKey: key) != nil { changed = true }
+        }
+        guard changed, let data = try? JSONEncoder().encode(index) else { return }
+        try? data.write(to: indexURL, options: .atomic)
     }
 
     private enum CacheType { case cnn, clip, vision }

@@ -1,6 +1,11 @@
 import CryptoKit
 import Foundation
 
+/// Face encodings captured before bulk rename (mtime-agnostic).
+struct FaceRenameSnapshot: Sendable {
+    var byPath: [String: [[Double]]]
+}
+
 /// Per-image face embeddings under shared `face_cache/` (port of `faces/face_cache.py`).
 final class FaceCacheService: @unchecked Sendable {
     private let cacheRoot: URL
@@ -145,6 +150,94 @@ final class FaceCacheService: @unchecked Sendable {
     func flushIndex() {
         lock.lock()
         if let index = indexMemory {
+            persistIndex(index)
+            writesSincePersist = 0
+        }
+        lock.unlock()
+    }
+
+    func snapshotEncodingsForRename(paths: [String]) -> FaceRenameSnapshot {
+        var byPath: [String: [[Double]]] = [:]
+        for path in paths {
+            if let encodings = peekEncodings(imagePath: path) {
+                byPath[path] = encodings
+            }
+        }
+        return FaceRenameSnapshot(byPath: byPath)
+    }
+
+    func restoreEncodingsAfterRename(_ snapshot: FaceRenameSnapshot, pathMap: [String: String]) {
+        lock.lock()
+        defer { lock.unlock() }
+        var index = loadIndex()
+        for (oldPath, newPath) in pathMap {
+            guard let encodings = snapshot.byPath[oldPath] else { continue }
+            if oldPath != newPath {
+                for key in FaceCacheNormalization.candidateIndexKeys(path: oldPath) {
+                    guard index.removeValue(forKey: key) != nil else { continue }
+                    let dataPath = dataPathForIndexKey(key)
+                    try? FileManager.default.removeItem(at: dataPath)
+                }
+            }
+            var mtime: Double = 0
+            var size: Int = 0
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: newPath),
+               let modified = attrs[.modificationDate] as? Date,
+               let fileSize = attrs[.size] as? Int {
+                mtime = modified.timeIntervalSince1970
+                size = fileSize
+            }
+            let key = FaceCacheNormalization.normalizePathForFaceCache(newPath)
+            let dataPath = dataPath(for: newPath)
+            let payload: [String: Any] = ["encodings": encodings]
+            if let data = try? JSONSerialization.data(withJSONObject: payload) {
+                try? data.write(to: dataPath, options: .atomic)
+            }
+            index[key] = IndexEntry(mtime: mtime, size: size, md5: nil)
+        }
+        indexMemory = index
+        persistIndex(index)
+        writesSincePersist = 0
+    }
+
+    /// Read encodings for rename hand-off without requiring current mtime/size on disk.
+    func peekEncodings(imagePath: String) -> [[Double]]? {
+        lock.lock()
+        defer { lock.unlock() }
+        let index = loadIndex()
+        var matchedKey: String?
+        for key in FaceCacheNormalization.candidateIndexKeys(path: imagePath) {
+            if index[key] != nil {
+                matchedKey = key
+                break
+            }
+        }
+        guard let matchedKey else { return nil }
+        let dataPath = dataPathForIndexKey(matchedKey)
+        guard let data = try? Data(contentsOf: dataPath),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let encodings = json["encodings"] as? [[Double]] else { return nil }
+        return encodings
+    }
+
+    /// Drop index row and data file for an image path (after rename to a new path).
+    func removeCacheEntry(imagePath: String) {
+        lock.lock()
+        var index = loadIndex()
+        var keysToRemove: [String] = []
+        for key in FaceCacheNormalization.candidateIndexKeys(path: imagePath) {
+            if index[key] != nil {
+                keysToRemove.append(key)
+            }
+        }
+        for key in keysToRemove {
+            index.removeValue(forKey: key)
+            let dataPath = dataPathForIndexKey(key)
+            try? FileManager.default.removeItem(at: dataPath)
+        }
+        indexMemory = index
+        writesSincePersist += 1
+        if writesSincePersist >= Self.persistInterval {
             persistIndex(index)
             writesSincePersist = 0
         }
