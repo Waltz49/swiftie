@@ -1970,7 +1970,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         let visibleSet = Set(visibleIndices)
         let nearVisible = nearVisibleThumbnailIndices(visibleRect: visible, visible: visibleSet)
         let excluded = visibleSet.union(nearVisible)
-        guard shouldScheduleAutomaticBackgroundSweep() else { return }
         scheduleBackgroundThumbnailLoading(excluded: excluded)
     }
 
@@ -2028,11 +2027,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
             }
         }
         return false
-    }
-
-    /// Full-grid background decode is queued for every missing pixmap; skip for very large folders (scroll loads instead).
-    private func shouldScheduleAutomaticBackgroundSweep() -> Bool {
-        imagePaths.count < TimingConstants.largeFolderAutomaticBackgroundSweepThreshold
     }
 
     /// Python `current_thumbnail_size` when auto; config `thumbnail_cell_size` when manual.
@@ -2323,8 +2317,7 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
                 await appState.thumbnailCache.noteBackgroundLoadSession(claimedSession)
                 self.queueBackgroundThumbnailBatch(
                     indices: backgroundIndices,
-                    claimedSession: claimedSession,
-                    submitOffset: 0
+                    claimedSession: claimedSession
                 )
             }
         }
@@ -2337,8 +2330,7 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
 
     private func queueBackgroundThumbnailBatch(
         indices: [Int],
-        claimedSession: UInt64,
-        submitOffset: Int = 0
+        claimedSession: UInt64
     ) {
         guard claimedSession == backgroundLoadSession else {
             if thumbnailLoadingActive, !backgroundLoadingSuspended {
@@ -2351,45 +2343,31 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         guard appState?.fileData.currentViewMode == .thumbnail else { return }
 
         let batchSize = TimingConstants.thumbnailBackgroundLoadBatchSize
-        let batchEnd = min(indices.count, batchSize)
-        guard submitOffset < batchEnd else {
-            let remaining = Array(indices.dropFirst(batchSize))
-            guard !remaining.isEmpty, !backgroundLoadingSuspended else { return }
-            let followUp = DispatchWorkItem { [weak self] in
-                self?.queueBackgroundThumbnailBatch(
-                    indices: remaining,
-                    claimedSession: claimedSession,
-                    submitOffset: 0
-                )
-            }
-            backgroundLoadFollowUpWorkItem = followUp
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + Double(TimingConstants.thumbnailBackgroundLoadBatchDelayMs) / 1000.0,
-                execute: followUp
+        let batch = indices.prefix(batchSize)
+        for index in batch where imagePaths.indices.contains(index) {
+            guard claimedSession == backgroundLoadSession else { return }
+            let path = imagePaths[index]
+            if thumbnails[path] != nil { continue }
+            requestThumbnailLoad(
+                for: path,
+                priority: .background,
+                backgroundLoadSession: claimedSession,
+                isBackground: true
             )
-            return
         }
 
-        let index = indices[submitOffset]
-        requestThumbnailLoad(
-            for: imagePaths[index],
-            priority: .background,
-            backgroundLoadSession: claimedSession,
-            isBackground: true
-        )
-
-        let nextOffset = submitOffset + 1
-        let stagger = DispatchWorkItem { [weak self] in
+        let remaining = Array(indices.dropFirst(batchSize))
+        guard !remaining.isEmpty, !backgroundLoadingSuspended else { return }
+        let followUp = DispatchWorkItem { [weak self] in
             self?.queueBackgroundThumbnailBatch(
-                indices: indices,
-                claimedSession: claimedSession,
-                submitOffset: nextOffset
+                indices: remaining,
+                claimedSession: claimedSession
             )
         }
-        backgroundLoadWorkItem = stagger
+        backgroundLoadFollowUpWorkItem = followUp
         DispatchQueue.main.asyncAfter(
-            deadline: .now() + Double(TimingConstants.thumbnailBackgroundLoadChunkDelayMs) / 1000.0,
-            execute: stagger
+            deadline: .now() + Double(TimingConstants.thumbnailBackgroundLoadBatchDelayMs) / 1000.0,
+            execute: followUp
         )
     }
 
@@ -2472,9 +2450,8 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
             }
             ThumbnailGridPerfDiagnostics.recordThumbnailLoadRequests(count: loadRequests)
 
-            let maySweep = allowBackgroundSweep && self.shouldScheduleAutomaticBackgroundSweep()
             if scheduleBackgroundAfterLoad,
-               maySweep,
+               allowBackgroundSweep,
                !self.backgroundLoadingSuspended,
                needsBackgroundSweep {
                 self.scheduleBackgroundThumbnailLoading(excluded: excluded)

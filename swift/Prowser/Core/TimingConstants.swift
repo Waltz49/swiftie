@@ -12,13 +12,9 @@ enum TimingConstants {
     /// Delay before first background thumbnail batch (`_restart_canvas_thumbnail_loading_for_visible`).
     static let thumbnailBackgroundLoadInitialDelayMs = 150
     /// Pause between background thumbnail batches (Python `MAX_BACKGROUND_BATCH` follow-up).
-    static let thumbnailBackgroundLoadBatchDelayMs = 250
-    /// Max paths submitted per background batch (Swift caps async fan-out; Python queues to a worker heap).
-    static let thumbnailBackgroundLoadBatchSize = 8
-    /// Stagger within a batch so scroll/reprioritize can cancel before the whole batch is queued.
-    static let thumbnailBackgroundLoadChunkDelayMs = 40
-    /// Folders at or above this count load viewport/near-visible thumbs only until scroll idle (no full-grid sweep).
-    static let largeFolderAutomaticBackgroundSweepThreshold = 1000
+    static let thumbnailBackgroundLoadBatchDelayMs = 200
+    /// Max paths submitted per background batch (Python `MAX_BACKGROUND_BATCH`).
+    static let thumbnailBackgroundLoadBatchSize = 400
     /// Qt default `SH_ToolTip_WakeUpDelay` used by `IconGraphicTooltipFilter`.
     static let graphicButtonTooltipDelayMs = 700
     /// Force-dismiss graphic button tooltips if hover-exit handling misses (stuck tooltip safety net).
