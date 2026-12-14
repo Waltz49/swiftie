@@ -1970,6 +1970,7 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         let visibleSet = Set(visibleIndices)
         let nearVisible = nearVisibleThumbnailIndices(visibleRect: visible, visible: visibleSet)
         let excluded = visibleSet.union(nearVisible)
+        guard offscreenPathsNeedLoading(excluded: excluded) else { return }
         scheduleBackgroundThumbnailLoading(excluded: excluded)
     }
 
@@ -2020,9 +2021,15 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         }
     }
 
+    private func indexNeedsBackgroundThumbnailLoad(_ index: Int) -> Bool {
+        guard imagePaths.indices.contains(index) else { return false }
+        let path = imagePaths[index]
+        return thumbnails[path] == nil && !loadingPaths.contains(path)
+    }
+
     private func offscreenPathsNeedLoading(excluded: Set<Int>) -> Bool {
         for index in 0..<imagePaths.count where !excluded.contains(index) {
-            if thumbnails[imagePaths[index]] == nil {
+            if indexNeedsBackgroundThumbnailLoad(index) {
                 return true
             }
         }
@@ -2306,7 +2313,9 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         guard appState?.fileData.currentViewMode == .thumbnail else { return }
         guard !imagePaths.isEmpty else { return }
 
-        let backgroundIndices = (0..<imagePaths.count).filter { !excluded.contains($0) }
+        let backgroundIndices = (0..<imagePaths.count).filter { index in
+            !excluded.contains(index) && indexNeedsBackgroundThumbnailLoad(index)
+        }
         guard !backgroundIndices.isEmpty else { return }
 
         cancelPendingBackgroundBatches()
@@ -2344,19 +2353,17 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
 
         let batchSize = TimingConstants.thumbnailBackgroundLoadBatchSize
         let batch = indices.prefix(batchSize)
-        for index in batch where imagePaths.indices.contains(index) {
+        for index in batch where indexNeedsBackgroundThumbnailLoad(index) {
             guard claimedSession == backgroundLoadSession else { return }
-            let path = imagePaths[index]
-            if thumbnails[path] != nil { continue }
             requestThumbnailLoad(
-                for: path,
+                for: imagePaths[index],
                 priority: .background,
                 backgroundLoadSession: claimedSession,
                 isBackground: true
             )
         }
 
-        let remaining = Array(indices.dropFirst(batchSize))
+        let remaining = Array(indices.dropFirst(batchSize)).filter(indexNeedsBackgroundThumbnailLoad)
         guard !remaining.isEmpty, !backgroundLoadingSuspended else { return }
         let followUp = DispatchWorkItem { [weak self] in
             self?.queueBackgroundThumbnailBatch(
