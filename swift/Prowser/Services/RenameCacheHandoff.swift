@@ -19,8 +19,17 @@ enum RenameCacheHandoff {
 
     static func restore(appState: AppState, pathMap: [String: String], snapshot: RenameCacheSnapshot) async {
         guard !pathMap.isEmpty else { return }
-        let featurePathMap = pathMap.filter { snapshot.features.byPath[$0.key] != nil }
-        let facePathMap = pathMap.filter { snapshot.faces.byPath[$0.key] != nil }
+        var normalizedPathMap: [String: String] = [:]
+        for (old, new) in pathMap where old != new {
+            guard let nOld = FileDataModel.normalizePath(old),
+                  let nNew = FileDataModel.normalizePath(new),
+                  nOld != nNew else { continue }
+            normalizedPathMap[nOld] = nNew
+        }
+        guard !normalizedPathMap.isEmpty else { return }
+
+        let featurePathMap = normalizedPathMap.filter { snapshot.features.byPath[$0.key] != nil }
+        let facePathMap = normalizedPathMap.filter { snapshot.faces.byPath[$0.key] != nil }
 
         let faceCache = appState.faceCache
         let faceSnapshot = snapshot.faces
@@ -33,7 +42,7 @@ enum RenameCacheHandoff {
         }.value
         _ = await (featureRestore, faceRestore)
 
-        appState.knownFaces.updateSamplePathsForRename(pathMap: pathMap)
-        FaceSampleCache.migratePathsForRename(profile: appState.config.profilePaths, pathMap: pathMap)
+        appState.knownFaces.updateSamplePathsForRename(pathMap: normalizedPathMap)
+        FaceSampleCache.migratePathsForRename(profile: appState.config.profilePaths, pathMap: normalizedPathMap)
     }
 }

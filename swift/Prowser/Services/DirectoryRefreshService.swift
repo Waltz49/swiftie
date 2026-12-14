@@ -573,9 +573,7 @@ enum DirectoryRefreshService {
             appState.selection.selectedFiles = mappedSelection
         }
 
-        for path in changes.keys {
-            appState.previewPaneCache.invalidateIfPresent(in: Set([path]))
-        }
+        appState.previewPaneCache.invalidateIfPresent(in: Set(changes.keys))
 
         // Drop in-memory icons for renamed paths so cells cannot keep a neighbor's pixmap.
         appState.thumbnailGridHost?.invalidateThumbnails(for: cachePaths)

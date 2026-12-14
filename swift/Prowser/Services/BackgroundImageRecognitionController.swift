@@ -131,7 +131,17 @@ final class BackgroundImageRecognitionController {
         appState.eventBus.emit(.backgroundIndexingStateChanged)
     }
 
+    func setBackgroundIdleEnabled(_ enabled: Bool) {
+        guard let appState else { return }
+        appState.config.updateSetting("background_idle_enabled", value: enabled)
+        applyEnabledFromSettings()
+        appState.eventBus.emit(.backgroundIndexingStateChanged)
+    }
+
     private func shouldRunBackgroundProcessing(appState: AppState) -> Bool {
+        guard appState.config.bool(forKey: "background_idle_enabled", default: true) else {
+            return false
+        }
         if gatherThumbnailsActive(appState: appState) { return true }
         if clipIndexingActive(appState: appState) { return true }
         if faceIndexingActive(appState: appState) { return true }

@@ -98,11 +98,12 @@ final class ImageRecognitionService {
         guard let cacheManager else { return FeatureRenameSnapshot(byPath: [:]) }
         var byPath: [String: FeatureRenameSnapshot.PerPath] = [:]
         for path in paths {
+            let key = FileDataModel.normalizePath(path) ?? path
             let cnn = cacheManager.peekCNN(path: path)
             let clip = cacheManager.peekCLIP(path: path)
             let vision = cacheManager.peekVision(path: path)
             if cnn != nil || clip != nil || vision != nil {
-                byPath[path] = FeatureRenameSnapshot.PerPath(cnn: cnn, clip: clip, vision: vision)
+                byPath[key] = FeatureRenameSnapshot.PerPath(cnn: cnn, clip: clip, vision: vision)
             }
         }
         return FeatureRenameSnapshot(byPath: byPath)

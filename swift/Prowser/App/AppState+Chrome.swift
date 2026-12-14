@@ -622,7 +622,7 @@ extension AppState {
     func refreshListViewSortHeader() {
         guard let listViewHost else { return }
         let mode = SortMode(rawValue: config.string(forKey: "sort_mode", default: "date")) ?? .date
-        let reversed = config.bool(forKey: "sort_reversed", default: false)
+        let reversed = StatusBarFormatter.effectiveSortReversed(appState: self)
         listViewHost.updateSortIndicators(mode: mode, reversed: reversed)
     }
 

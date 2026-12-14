@@ -99,6 +99,21 @@ struct CacheSettingsTab: View {
                             .onChange(of: extractFaces) { _, on in
                                 appState.backgroundImageRecognition.setExtractFaces(on)
                             }
+                            if !faceIndexingAvailable {
+                                HStack(spacing: 0) {
+                                    Text("Face Recognition libraries are not installed. ")
+                                    Button("download") {
+                                        downloadFaceModels()
+                                    }
+                                    .buttonStyle(.plain)
+                                    .underline()
+                                    .foregroundStyle(Color.accentColor)
+                                    .font(.callout)
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                            }
                         }
                     }
                     Text(footerNote)
@@ -130,6 +145,9 @@ struct CacheSettingsTab: View {
             reloadBackgroundSettings()
         }
         .onReceive(NotificationCenter.default.publisher(for: .imageRecognitionModelsInstalled)) { _ in
+            reloadBackgroundSettings()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .faceModelsInstalled)) { _ in
             reloadBackgroundSettings()
         }
         .onChange(of: appState.backgroundImageRecognition.isProcessing) { _, _ in
@@ -215,6 +233,24 @@ struct CacheSettingsTab: View {
         appState.backgroundImageRecognition.noteIdleScanScopeChanged()
         statusMessage = "Cleared face cache and sample thumbnails."
         refreshTotals()
+    }
+
+    private func downloadFaceModels() {
+        Task {
+            do {
+                try await FaceModelDownloadService.ensureModelsInstalled(
+                    profile: appState.config.profilePaths,
+                    config: appState.config,
+                    purpose: "Download is required for the Face Recognition settings tab."
+                )
+                reloadBackgroundSettings()
+                statusMessage = "Face models installed."
+            } catch ModelDownloadError.userDeclined {
+                return
+            } catch {
+                statusMessage = error.localizedDescription
+            }
+        }
     }
 
     private func clearImageRecognition() {

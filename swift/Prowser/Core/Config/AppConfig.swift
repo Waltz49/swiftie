@@ -1031,6 +1031,7 @@ final class AppConfig {
             "list_view_row_height": 48,
             "list_view_column_order": "thumbnail,name,ext,date,size,dimensions,permissions,comments",
             "list_view_hidden_columns": "comments,ext",
+            "background_idle_enabled": true,
             "background_clip_enabled": false,
             "background_clip_gather_thumbnails": true,
             "background_clip_extract_faces": false,

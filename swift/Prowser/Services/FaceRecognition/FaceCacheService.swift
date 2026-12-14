@@ -159,8 +159,9 @@ final class FaceCacheService: @unchecked Sendable {
     func snapshotEncodingsForRename(paths: [String]) -> FaceRenameSnapshot {
         var byPath: [String: [[Double]]] = [:]
         for path in paths {
+            let key = FaceCacheNormalization.normalizePathForFaceCache(path)
             if let encodings = peekEncodings(imagePath: path) {
-                byPath[path] = encodings
+                byPath[key] = encodings
             }
         }
         return FaceRenameSnapshot(byPath: byPath)
@@ -179,21 +180,19 @@ final class FaceCacheService: @unchecked Sendable {
                     try? FileManager.default.removeItem(at: dataPath)
                 }
             }
-            var mtime: Double = 0
-            var size: Int = 0
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: newPath),
-               let modified = attrs[.modificationDate] as? Date,
-               let fileSize = attrs[.size] as? Int {
-                mtime = modified.timeIntervalSince1970
-                size = fileSize
-            }
+            // Match feature restore: skip writing a new row without real mtime/size
+            // (mtime=0/size=0 poisoned lookups against the renamed file).
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: newPath),
+                  let modified = attrs[.modificationDate] as? Date,
+                  let fileSize = attrs[.size] as? Int else { continue }
+            let mtime = modified.timeIntervalSince1970
             let key = FaceCacheNormalization.normalizePathForFaceCache(newPath)
             let dataPath = dataPath(for: newPath)
             let payload: [String: Any] = ["encodings": encodings]
             if let data = try? JSONSerialization.data(withJSONObject: payload) {
                 try? data.write(to: dataPath, options: .atomic)
             }
-            index[key] = IndexEntry(mtime: mtime, size: size, md5: nil)
+            index[key] = IndexEntry(mtime: mtime, size: fileSize, md5: nil)
         }
         indexMemory = index
         persistIndex(index)

@@ -1115,12 +1115,10 @@ final class RenamePrefixService {
     }
 
     /// Thumbnail cache keys include mtime, so date-only changes just need the views to reload.
-    private func notifyThumbnailsChanged(_ paths: [String], invalidateDisk: Bool = true) {
+    private func notifyThumbnailsChanged(_ paths: [String]) {
         guard let appState, !paths.isEmpty else { return }
-        if invalidateDisk {
-            let cache = appState.thumbnailCache
-            Task { for path in paths { await cache.invalidate(for: path) } }
-        }
+        let cache = appState.thumbnailCache
+        Task { for path in paths { await cache.invalidate(for: path) } }
         appState.thumbnailInvalidationGeneration += 1
         appState.eventBus.emit(.thumbnailsInvalidated, payload: .strings(paths))
     }
