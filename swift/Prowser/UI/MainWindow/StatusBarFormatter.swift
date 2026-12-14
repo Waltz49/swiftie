@@ -3,6 +3,15 @@ import Foundation
 /// Status bar label formatting (Python `status_bar_config.py`).
 @MainActor
 enum StatusBarFormatter {
+    /// Custom sort direction comes from `.prsort` (`#reversed:`), not `sort_reversed` alone.
+    static func effectiveSortReversed(appState: AppState) -> Bool {
+        let mode = SortMode(rawValue: appState.config.string(forKey: "sort_mode", default: "date")) ?? .date
+        if mode == .custom, let directory = appState.fileData.currentDirectory {
+            return PrsortIO.readCustomSort(in: directory)?.isReversed ?? false
+        }
+        return appState.config.bool(forKey: "sort_reversed", default: false)
+    }
+
     static func sortLabel(mode: SortMode, reversed: Bool) -> String {
         switch mode {
         case .custom:

@@ -297,9 +297,15 @@ struct ThumbnailGridView: NSViewRepresentable {
         private func syncFromAppState(force: Bool) {
             guard let gridView else { return }
             syncThemeVisualsIfNeeded(to: gridView, force: force)
-            let paths = appState.showThumbnailDirectoryLoadingCanvas || appState.shouldSuppressStaleThumbnailGrid
-                ? []
-                : appState.fileData.displayedImages
+            let paths: [String]
+            if appState.showThumbnailDirectoryLoadingCanvas {
+                paths = []
+            } else if appState.shouldSuppressStaleThumbnailGrid,
+                      !appState.displayedImagesMatchCurrentDirectory() {
+                paths = []
+            } else {
+                paths = appState.fileData.displayedImages
+            }
             let index = resolvedHighlightIndex(in: paths)
             let fingerprint = GridSyncFingerprint(
                 themeID: appState.theme.colors.themeID,

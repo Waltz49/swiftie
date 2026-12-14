@@ -685,11 +685,75 @@ final class AppState {
             return
         }
 
+        if mode == .custom {
+            reverseCustomSortOrder()
+            return
+        }
+
         let reversed = !config.bool(forKey: "sort_reversed", default: false)
         config.updateSetting("sort_reversed", value: reversed)
         applyCurrentSort()
         status.show("Sort order reversed")
         refreshListViewSortHeader()
+    }
+
+    /// Python `sorting_manager.simple_reverse_image_order` CUSTOM branch: reverse list + persist `.prsort`.
+    private func reverseCustomSortOrder() {
+        guard !specificFilesActive else {
+            status.show("Cannot reverse custom sort in specific files mode")
+            return
+        }
+        let paths = fileData.displayedImages
+        guard let directory = fileData.currentDirectory,
+              !paths.isEmpty,
+              paths.allSatisfy({ FileDataModel.pathIsInDirectory(file: $0, directory: directory) }) else {
+            status.show("Cannot reverse custom sort for multiple directories")
+            return
+        }
+
+        let currentPath = fileData.currentImagePath
+        let selectedBefore = selection.selectedFiles
+
+        let priorReversed = PrsortIO.readCustomSort(in: directory)?.isReversed ?? false
+        let newReversed = !priorReversed
+        let reversedPaths = Array(paths.reversed())
+        fileData.setDisplayedImages(reversedPaths)
+
+        selection.selectedFiles = Set(selectedBefore.filter { reversedPaths.contains($0) })
+        if let currentPath, reversedPaths.contains(currentPath) {
+            fileData.setCurrentImagePath(currentPath)
+        } else if let first = reversedPaths.first {
+            fileData.setCurrentImagePath(first)
+        }
+        selection.emitSelectionChanged(highlightIndex: fileData.currentIndex)
+
+        if fileData.currentViewMode == .thumbnail {
+            let updateKind = ThumbnailDisplayedPathsUpdateKind.transition(from: paths, to: reversedPaths)
+            if case .reorderOnly = updateKind {
+                thumbnailGridHost?.applyDisplayedPaths(reversedPaths, updateKind: .reorderOnly)
+            } else {
+                thumbnailGridHost?.reconcileDisplayedPathsIfNeeded(reversedPaths)
+            }
+            thumbnailGridHost?.startBackgroundThumbnailLoadingIfNeeded()
+        }
+
+        let filenames = reversedPaths.map { ($0 as NSString).lastPathComponent }
+        let locked = PrsortIO.lockedFilenames(in: directory)
+        do {
+            try PrsortIO.writeCustomSort(
+                in: directory,
+                filenames: filenames,
+                isReversed: newReversed,
+                locked: locked
+            )
+        } catch {
+            status.show("Failed to save custom sort: \(error.localizedDescription)")
+            return
+        }
+
+        status.show("Custom sort order reversed")
+        refreshListViewSortHeader()
+        refreshMenuState()
     }
 
     func applyRandomSort() {

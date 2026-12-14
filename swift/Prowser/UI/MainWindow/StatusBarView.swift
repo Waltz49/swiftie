@@ -11,7 +11,7 @@ struct StatusBarView: View {
         let _ = appState.imageGenQueueChromeRevision
         let _ = appState.jobsQueueStatusDetailsRevision
         let sortMode = SortMode(rawValue: appState.config.string(forKey: "sort_mode", default: "date")) ?? .date
-        let sortReversed = appState.config.bool(forKey: "sort_reversed", default: false)
+        let sortReversed = StatusBarFormatter.effectiveSortReversed(appState: appState)
         let displayed = appState.fileData.displayedImages
         let currentPath = appState.fileData.currentImagePath
         let filterPattern = appState.filterSettings.filterPattern

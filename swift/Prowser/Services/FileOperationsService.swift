@@ -223,9 +223,7 @@ final class FileOperationsService {
         let source = URL(fileURLWithPath: path)
         let dest = source.deletingLastPathComponent().appendingPathComponent(newName)
         try FileManager.default.moveItem(at: source, to: dest)
-        let newPath = dest.path
-        refreshAfterChange()
-        return newPath
+        return dest.path
     }
 
     // MARK: - Inline rename (Python thumbnail_canvas / file_tree_handler)
@@ -292,8 +290,15 @@ final class FileOperationsService {
         do {
             let resultPath = try rename(path: path, to: newFilename)
             guard let appState else { return .renamed(newPath: resultPath, displayName: newFilename) }
+            DirectoryRefreshService.applyImagePathRenames(appState: appState, renameMap: [path: resultPath])
             appState.fileData.setCurrentImagePath(resultPath)
             appState.selection.selectedFiles = [resultPath]
+            if appState.fileData.currentViewMode == .browse {
+                refreshAfterChange()
+            } else if let directory = appState.fileData.currentDirectory {
+                appState.eventBus.emit(.filesChangedOnDisk, payload: .string(directory))
+                appState.refreshMenuState()
+            }
             return .renamed(newPath: resultPath, displayName: newFilename)
         } catch {
             return .blocked(title: "Rename Failed", message: error.localizedDescription)

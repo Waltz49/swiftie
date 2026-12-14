@@ -512,10 +512,53 @@ enum DirectoryRefreshService {
     static func reconcileThumbnailGridListing(appState: AppState) {
         guard appState.fileData.currentViewMode == .thumbnail else { return }
         guard !appState.showThumbnailDirectoryLoadingCanvas else { return }
-        guard !appState.shouldSuppressStaleThumbnailGrid else { return }
+        if appState.shouldSuppressStaleThumbnailGrid, !appState.displayedImagesMatchCurrentDirectory() {
+            return
+        }
         let displayed = appState.fileData.displayedImages
         guard let grid = appState.thumbnailGridHost, grid.imagePaths != displayed else { return }
         grid.reconcileDisplayedPathsIfNeeded(displayed)
+    }
+
+    /// Update model, selection, grid pixmaps, and drop stale cache keys after on-disk renames.
+    static func applyImagePathRenames(appState: AppState, renameMap: [String: String]) {
+        let changes = renameMap.filter { $0.key != $0.value }
+        guard !changes.isEmpty else { return }
+
+        func mapPath(_ path: String) -> String {
+            if let mapped = changes[path] { return mapped }
+            for (old, new) in changes where FileDataModel.pathsReferToSameFile(path, old) {
+                return new
+            }
+            return path
+        }
+
+        let displayed = appState.fileData.displayedImages
+        let remappedDisplayed = displayed.map(mapPath)
+        if remappedDisplayed != displayed {
+            appState.fileData.setDisplayedImages(remappedDisplayed)
+        }
+
+        if let active = appState.fileData.currentImagePath {
+            let mapped = mapPath(active)
+            if mapped != active {
+                appState.fileData.setCurrentImagePath(mapped)
+            }
+        }
+
+        let mappedSelection = Set(appState.selection.selectedFiles.map(mapPath))
+        if mappedSelection != appState.selection.selectedFiles {
+            appState.selection.selectedFiles = mappedSelection
+        }
+
+        appState.thumbnailGridHost?.remapThumbnailPaths(renameMap)
+        let oldPaths = Array(changes.keys)
+        invalidateThumbnails(
+            appState: appState,
+            paths: oldPaths,
+            diskAlreadyRemoved: true,
+            refreshDiskSnapshots: false
+        )
     }
 
     /// After browse exit, drop trashed paths from the model and sync grid paths (Python ``close_browse_view_action``).
@@ -534,7 +577,7 @@ enum DirectoryRefreshService {
             }
         }
         reconcileThumbnailGridListing(appState: appState)
-        appState.thumbnailGridHost?.startBackgroundThumbnailLoadingIfNeeded()
+        appState.thumbnailGridHost?.refreshVisibleThumbnailsAfterBrowseExit()
     }
 
     static func invalidateThumbnails(

@@ -883,6 +883,70 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         needsDisplay = true
     }
 
+    internal func setThumbnailForTesting(_ image: NSImage, for path: String) {
+        thumbnails[path] = image
+    }
+
+    internal func thumbnailForTesting(path: String) -> NSImage? {
+        thumbnails[path]
+    }
+
+    /// Move in-memory pixmap state when files are renamed on disk (Python canvas `image_path` remap).
+    func remapThumbnailPaths(_ renameMap: [String: String]) {
+        let changes = renameMap.filter { $0.key != $0.value }
+        guard !changes.isEmpty else { return }
+
+        func resolvedOldKey(for path: String) -> String? {
+            if changes[path] != nil { return path }
+            let standard = URL(fileURLWithPath: path).standardizedFileURL.path
+            for old in changes.keys {
+                if URL(fileURLWithPath: old).standardizedFileURL.path == standard {
+                    return old
+                }
+            }
+            return nil
+        }
+
+        var repaintIndices = Set<Int>()
+        for (old, new) in changes {
+            if let image = thumbnails.removeValue(forKey: old) {
+                thumbnails[new] = image
+            }
+            if loadingPaths.remove(old) != nil {
+                loadingPaths.insert(new)
+            }
+            if let dimensions = imageDimensionCache.removeValue(forKey: old) {
+                imageDimensionCache[new] = dimensions
+            }
+        }
+
+        for index in imagePaths.indices {
+            guard let oldKey = resolvedOldKey(for: imagePaths[index]),
+                  let newPath = changes[oldKey] else { continue }
+            if imagePaths[index] != newPath {
+                imagePaths[index] = newPath
+                repaintIndices.insert(index)
+            }
+        }
+
+        if repaintIndices.count > 48 {
+            needsDisplay = true
+        } else {
+            for index in repaintIndices {
+                setNeedsDisplay(cellFrame(for: index))
+            }
+            if !repaintIndices.isEmpty {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// After browse exit or directory reconcile — warm visible cells from disk/memory before decoding.
+    func refreshVisibleThumbnailsAfterBrowseExit() {
+        hydrateVisibleThumbnailsFromCacheIfNeeded()
+        scheduleLoadVisibleThumbnails(debounced: false, allowBackgroundSweep: true)
+    }
+
     func clearThumbnails() {
         thumbnails.removeAll()
         loadingPaths.removeAll()
@@ -920,7 +984,21 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     private func suspendBackgroundThumbnailLoading() {
         backgroundLoadingSuspended = true
         backgroundLoadSession += 1
-        loadingPaths.removeAll()
+        var preserveLoading = Set<String>()
+        if let scrollView = enclosingScrollView, !imagePaths.isEmpty {
+            let visibleRect = scrollView.documentVisibleRect
+            let visibleIndices = visibleThumbnailIndices(in: visibleRect)
+            let visibleSet = Set(visibleIndices)
+            let nearVisible = nearVisibleThumbnailIndices(visibleRect: visibleRect, visible: visibleSet)
+            for index in visibleSet.union(nearVisible) where index < imagePaths.count {
+                preserveLoading.insert(imagePaths[index])
+            }
+        }
+        if preserveLoading.isEmpty {
+            loadingPaths.removeAll()
+        } else {
+            loadingPaths = loadingPaths.filter { preserveLoading.contains($0) }
+        }
         cancelPendingBackgroundBatches()
         if let appState {
             let cache = appState.thumbnailCache

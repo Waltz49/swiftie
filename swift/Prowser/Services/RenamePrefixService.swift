@@ -748,9 +748,8 @@ final class RenamePrefixService {
                 appState.metadataCache.storeMigratedEntry(entry, for: new)
             }
         }
-        let thumbnailCache = appState.thumbnailCache
-        let oldPaths = renameMap.keys.filter { renameMap[$0] != $0 }
-        Task { for path in oldPaths { await thumbnailCache.invalidate(for: path) } }
+        let renameMapDict = renameMap.filter { $0.key != $0.value }
+        DirectoryRefreshService.applyImagePathRenames(appState: appState, renameMap: renameMapDict)
 
         // ---- Preserve lock status: rewrite .prsort with new names (locked first, in saved order) ----
         writePrsortAfterRename(
@@ -812,7 +811,6 @@ final class RenamePrefixService {
         progress.close()
 
         // ---- Update the active image to its new name ----
-        let renameMapDict = renameMap.filter { $0.key != $0.value }
         var newActivePath: String?
         if let highlighted = context.highlightedPath, let mapped = renameMapDict[highlighted] {
             newActivePath = mapped
