@@ -31,6 +31,8 @@ struct ImageGenUnifiedDialog: View {
     @State private var visitedFunctions: Set<String> = []
     @State private var pluginSwitchGuard = false
     @State private var importedPluginSwitchID: String?
+    /// Drops a plugin-settings load that lost the race with a newer selection.
+    @State private var pluginSwitchToken = 0
     @State private var suppressCloseOnGeneratePersist = false
     @State private var loadGeneration = 0
     @State private var postOpenWorkGeneration = 0
@@ -133,7 +135,9 @@ struct ImageGenUnifiedDialog: View {
                         return
                     }
                     guard !pluginSwitchGuard, !isLoading, !oldValue.isEmpty, oldValue != newValue else { return }
-                    Task { await switchPlugin(from: oldValue, to: newValue) }
+                    pluginSwitchToken += 1
+                    let token = pluginSwitchToken
+                    Task { await switchPlugin(from: oldValue, to: newValue, token: token) }
                 }
             }
             if !submitNotice.isEmpty {
@@ -940,9 +944,10 @@ struct ImageGenUnifiedDialog: View {
         return true
     }
 
-    private func switchPlugin(from oldPluginID: String, to newPluginID: String) async {
+    private func switchPlugin(from oldPluginID: String, to newPluginID: String, token: Int) async {
+        guard token == pluginSwitchToken, selectedPluginID == newPluginID else { return }
         let preservedPrompt = values["prompt"] as? String ?? ""
-        values = ImageGenPersistence.switchPluginPreservingPrompt(
+        let loaded = ImageGenPersistence.switchPluginPreservingPrompt(
             function: selectedFunction,
             outgoingPluginID: oldPluginID,
             outgoingValues: values,
@@ -951,13 +956,14 @@ struct ImageGenUnifiedDialog: View {
             editingQueueJob: replaceJobID != nil,
             config: appState.config
         )
+        values = loaded
         if selectedFunction == "edit", !lockedEditSourcePaths.isEmpty {
             // Sources belong to the dialog session, not to the incoming plugin's saved settings.
             values["source_image_paths"] = lockedEditSourcePaths
             values["source_image_path"] = lockedEditSourcePaths[0]
         }
         await removeLorasInapplicableToSelectedPlugin(newPluginID)
-        guard selectedPluginID == newPluginID else { return }
+        guard token == pluginSwitchToken, selectedPluginID == newPluginID else { return }
         session.setValues(values, for: selectedFunction)
         session.setPluginID(newPluginID, for: selectedFunction)
     }
@@ -1042,6 +1048,7 @@ struct ImageGenUnifiedDialog: View {
     }
 
     private func prepareImportedPluginSelection(_ pluginID: String) {
+        pluginSwitchToken += 1
         guard pluginID != selectedPluginID else { return }
         importedPluginSwitchID = pluginID
     }
@@ -1392,7 +1399,8 @@ struct ImageGenUnifiedDialog: View {
     private func prepareSubmitValues(_ input: [String: Any]) -> [String: Any] {
         var out = input
         ImageGenPromptSentenceCase.flushPromptValues(&out)
-        if out["random_seed"] as? Bool ?? true {
+        let randomSeed = out["random_seed"].map { ImageGenPipelineModes.boolFromSettingsValue($0) } ?? true
+        if randomSeed {
             let seed = Int.random(in: 0...(2_147_483_647))
             out["seed"] = seed
         }
@@ -1463,6 +1471,7 @@ struct ImageGenUnifiedDialog: View {
     }
 
     private func submit(replace: Bool, forceFluxAIJob: Bool = false, queueAtHead: Bool = false) async {
+        ImageGenPromptSentenceCase.commitAllPendingFieldEdits()
         errorMessage = ""
         if let plugin = (pluginsByFunction[selectedFunction] ?? []).first(where: {
             ($0["plugin_id"] as? String) == selectedPluginID

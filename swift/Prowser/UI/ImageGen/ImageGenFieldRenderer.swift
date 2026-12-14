@@ -648,7 +648,7 @@ private struct ImageGenSeedRowGroup: View {
                 let label = randomSpec["bool_label_override"] as? String
                     ?? randomSpec["label"] as? String
                     ?? "Randomize"
-                Toggle(label, isOn: bindingBool(randomSpec, key: "random_seed", default: true))
+                Toggle(label, isOn: bindingRandomSeed(randomSpec))
                     .help(
                         "Use a new random number\n"
                         + "each time you generate."
@@ -676,11 +676,21 @@ private struct ImageGenSeedRowGroup: View {
         }
     }
 
-    private func bindingBool(_ spec: [String: Any], key: String, default defaultValue: Bool) -> Binding<Bool> {
+    /// JSON/plist settings store booleans as ``NSNumber``. ``as? Bool`` misses those and the
+    /// checkbox falls through to the spec default (on).
+    private func bindingRandomSeed(_ spec: [String: Any]) -> Binding<Bool> {
         Binding(
-            get: { values[key] as? Bool ?? spec["default"] as? Bool ?? defaultValue },
+            get: {
+                if let raw = values["random_seed"] {
+                    return ImageGenPipelineModes.boolFromSettingsValue(raw)
+                }
+                if let raw = spec["default"] {
+                    return ImageGenPipelineModes.boolFromSettingsValue(raw)
+                }
+                return true
+            },
             set: {
-                values[key] = $0
+                values["random_seed"] = $0
                 onValuesChanged?()
             }
         )
@@ -750,9 +760,15 @@ private struct ImageGenSeedInput: View {
     var onValuesChanged: (() -> Void)? = nil
 
     @State private var seedText = ""
+    /// True only after the user changes the field. Teardown must not write the previous text back.
+    @State private var userEditedSeed = false
     @FocusState private var isEditing: Bool
 
     private var seedMaximum: Int { Int(UInt32.max) }
+
+    private var storedSeed: Int {
+        intSeed(values["seed"]) ?? intSeed(spec["default"]) ?? 0
+    }
 
     var body: some View {
         TextField("Seed", text: $seedText)
@@ -761,28 +777,61 @@ private struct ImageGenSeedInput: View {
             .focused($isEditing)
             .onSubmit { commitSeedText() }
             .onChange(of: isEditing) { _, editing in
-                if !editing { commitSeedText() }
-            }
-            .onAppear { syncSeedText() }
-            .onChange(of: values["seed"] as? Int) { _, _ in
-                if !isEditing {
+                if editing { return }
+                if userEditedSeed {
+                    commitSeedText()
+                } else {
                     syncSeedText()
                 }
+                userEditedSeed = false
+            }
+            .onAppear { syncSeedText() }
+            .onChange(of: storedSeed) { _, _ in
+                guard !isEditing else { return }
+                userEditedSeed = false
+                syncSeedText()
+            }
+            .onChange(of: seedText) { _, _ in
+                guard isEditing else { return }
+                userEditedSeed = true
+                guard let parsed = parsedSeed(seedText) else { return }
+                guard intSeed(values["seed"]) != parsed else { return }
+                values["seed"] = parsed
+                onValuesChanged?()
             }
     }
 
     private func syncSeedText() {
-        seedText = String(values["seed"] as? Int ?? spec["default"] as? Int ?? 0)
+        let text = String(storedSeed)
+        if seedText != text {
+            seedText = text
+        }
     }
 
     private func commitSeedText() {
-        guard let parsed = Int(seedText.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard let parsed = parsedSeed(seedText) else {
             syncSeedText()
             return
         }
-        let clamped = max(0, min(seedMaximum, parsed))
-        values["seed"] = clamped
-        seedText = String(clamped)
+        values["seed"] = parsed
+        let text = String(parsed)
+        if seedText != text {
+            seedText = text
+        }
         onValuesChanged?()
+    }
+
+    private func parsedSeed(_ text: String) -> Int? {
+        guard let parsed = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        return max(0, min(seedMaximum, parsed))
+    }
+
+    private func intSeed(_ raw: Any?) -> Int? {
+        if let value = raw as? Int { return value }
+        if let value = raw as? NSNumber { return value.intValue }
+        if let value = raw as? String {
+            return Int(value.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
     }
 }

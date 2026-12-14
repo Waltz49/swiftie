@@ -6,15 +6,26 @@ struct ImageGenModelSelector: View {
     let plugins: [[String: Any]]
     @Binding var selectedPluginID: String
 
+    private struct ModelChoice: Identifiable {
+        let id: String
+        let label: String
+        let available: Bool
+    }
+
+    private var modelChoices: [ModelChoice] {
+        plugins.compactMap { plugin in
+            guard let id = plugin["plugin_id"] as? String, !id.isEmpty else { return nil }
+            let label = plugin["model_label"] as? String ?? plugin["display_name"] as? String ?? id
+            let available = plugin["available"] as? Bool ?? true
+            return ModelChoice(id: id, label: label, available: available)
+        }
+    }
+
     var body: some View {
         Picker("", selection: $selectedPluginID) {
-            ForEach(plugins.indices, id: \.self) { index in
-                let plugin = plugins[index]
-                let id = plugin["plugin_id"] as? String ?? ""
-                let label = plugin["model_label"] as? String ?? plugin["display_name"] as? String ?? id
-                let available = plugin["available"] as? Bool ?? true
-                Text(available ? label : "\(label) (unavailable)")
-                    .tag(id)
+            ForEach(modelChoices) { choice in
+                Text(choice.available ? choice.label : "\(choice.label) (unavailable)")
+                    .tag(choice.id)
             }
         }
         .pickerStyle(.menu)

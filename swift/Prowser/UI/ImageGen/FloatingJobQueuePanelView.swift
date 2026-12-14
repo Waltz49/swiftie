@@ -32,22 +32,25 @@ struct FloatingJobQueuePanelView: View {
                             }
                             Spacer(minLength: 0)
                             SidebarPaneToolsMenuButton(kind: .jobs(floating: true))
-                                .foregroundStyle(colors.sidebarHeaderText)
-                            Button {
-                                // Python `_close_to_pane_mode`: header close returns jobs to the sidebar pane
-                                // (⌘J / window close only hide the panel).
-                                appState.showJobsPane()
-                            } label: {
-                                Image(systemName: "xmark")
-                            }
-                            .buttonStyle(.plain)
-                            .help("Close job control dialog")
+                            SidebarTitlebarChipButton(
+                                tooltip: "Close job control dialog",
+                                image: { colors, hover in
+                                    TitlebarIcons.hideIcon(mode: "minus", colors: colors, hover: hover)
+                                },
+                                action: {
+                                    // Python `_close_to_pane_mode`: header close returns jobs to the sidebar pane
+                                    // (⌘J / window close only hide the panel).
+                                    appState.showJobsPane()
+                                }
+                            )
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
+                        .zIndex(1)
                     }
                     .frame(height: Self.titlebarHeight)
                     .frame(maxWidth: .infinity)
+                    .clipped()
                     .background(colors.sidebarHeaderBackground)
                     .overlay(alignment: .bottom) {
                         Rectangle()

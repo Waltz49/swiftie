@@ -286,6 +286,9 @@ enum ImageGenExifImport {
             }
         }
 
+        // Python ``sync_random_seed_setting(dialog, True)``: show the EXIF seed with Randomize on.
+        updated["random_seed"] = true
+
         var sourcePaths: [String]?
         if function == "edit" {
             let references = await ReferenceGraphService.validExifReferencePathsForImage(path)

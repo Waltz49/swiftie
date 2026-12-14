@@ -182,11 +182,33 @@ enum TitlebarIcons {
     }
 }
 
+private struct TitlebarChipButtonStyle: ButtonStyle {
+    let colors: ThemeColors
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let chip = TitlebarIcons.chipColors(for: colors)
+        let background = configuration.isPressed
+            ? chip.pressedBackground
+            : (hovering ? chip.hoverBackground : chip.background)
+        let border = hovering ? chip.hoverBorder : chip.border
+
+        ZStack {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(background)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .strokeBorder(border, lineWidth: 1)
+            configuration.label
+        }
+        .frame(width: TitlebarIcons.buttonSize, height: TitlebarIcons.buttonSize)
+        .contentShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+    }
+}
+
 @MainActor
 struct SidebarTitlebarChipButton: View {
     @Environment(AppState.self) private var appState
     @State private var hovering = false
-    @State private var pressed = false
 
     let tooltip: String
     let image: (ThemeColors, Bool) -> NSImage
@@ -194,29 +216,16 @@ struct SidebarTitlebarChipButton: View {
 
     var body: some View {
         let colors = appState.theme.colors
-        let chip = TitlebarIcons.chipColors(for: colors)
-        let background = pressed ? chip.pressedBackground : (hovering ? chip.hoverBackground : chip.background)
-        let border = hovering ? chip.hoverBorder : chip.border
 
         Button(action: action) {
             Image(nsImage: image(colors, hovering))
                 .resizable()
                 .scaledToFit()
                 .frame(width: TitlebarIcons.iconSize, height: TitlebarIcons.iconSize)
-                .frame(width: TitlebarIcons.buttonSize, height: TitlebarIcons.buttonSize)
-                .background(background)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .strokeBorder(border, lineWidth: 1)
-                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TitlebarChipButtonStyle(colors: colors, hovering: hovering))
+        .fixedSize()
         .help(tooltip)
         .onHover { hovering = $0 }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in pressed = true }
-                .onEnded { _ in pressed = false }
-        )
     }
 }
