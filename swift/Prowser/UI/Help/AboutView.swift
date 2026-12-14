@@ -29,6 +29,9 @@ struct AboutView: View {
             Text("Build Date: \(AboutBuildInfo.buildDate())")
                 .font(.system(size: 12))
 
+            Text("Author: Doug Nadel")
+                .font(.system(size: 12))
+                
             Text(profileLine)
                 .font(.system(size: 12))
                 .multilineTextAlignment(.center)

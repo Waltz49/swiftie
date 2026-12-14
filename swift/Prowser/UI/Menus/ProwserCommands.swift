@@ -1168,9 +1168,10 @@ struct ProwserToolsCommands: Commands {
                 ExcludeThumbsFromViewMenuButton(appState: appState)
 
                 Menu("Debug") {
-                    Button("Random Images") {
-                        Task { @MainActor in appState.loadRandomImagesFromRecents() }
+                    Button("Toggle Debug Mode") {
+                        Task { @MainActor in appState.toggleDebugMode() }
                     }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
 
                     Button("View log") {
                         Task { @MainActor in appState.openLiveLog() }
@@ -1181,14 +1182,26 @@ struct ProwserToolsCommands: Commands {
                         Task { @MainActor in appState.openExifAPIStructureDebug() }
                     }
 
-                    Button("Documentation screencaps") {
-                        Task { @MainActor in appState.runDocumentationScreencaps() }
+                    Divider()
+
+                    if BundleCapabilities.imageGenUIEnabled {
+                        Button("Enable Compatible LoRAs") {
+                            Task { @MainActor in appState.enableCompatibleLorasForAllModels() }
+                        }
                     }
 
                     Button("Remove Pixelmator markers") {
                         Task { @MainActor in appState.exifOperations.removePixelmatorMarkersForSelection() }
                     }
                     .disabled(!removePixelmatorMarkersEnabled)
+
+                    Button("Random Images") {
+                        Task { @MainActor in appState.loadRandomImagesFromRecents() }
+                    }
+
+                    Button("Documentation screencaps") {
+                        Task { @MainActor in appState.runDocumentationScreencaps() }
+                    }
 
                     Divider()
 
@@ -1197,10 +1210,6 @@ struct ProwserToolsCommands: Commands {
                     }
 
                     if BundleCapabilities.imageGenUIEnabled {
-                        Button("Enable Compatible LoRAs") {
-                            Task { @MainActor in appState.enableCompatibleLorasForAllModels() }
-                        }
-
                         Button("Import Lora Defaults") {
                             Task { @MainActor in appState.importLoraDefaults() }
                         }
@@ -1210,11 +1219,6 @@ struct ProwserToolsCommands: Commands {
                     Button("Toggle --min mode") {
                         Task { @MainActor in appState.toggleMinBundleMode() }
                     }
-
-                    Button("Toggle Debug Mode") {
-                        Task { @MainActor in appState.toggleDebugMode() }
-                    }
-                    .keyboardShortcut("d", modifiers: [.command, .shift])
 
                     if FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions) {
                         Button("Remove Facial Rec Models") {
