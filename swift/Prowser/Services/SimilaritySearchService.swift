@@ -224,6 +224,7 @@ enum SimilaritySearchService {
                 currentImagePath: appState.fileData.currentImagePath,
                 statusMessage: statusMessage,
                 saveHistory: filesChanged || resolvedOptions.recursive,
+                useSpecificFilesMode: resolvedOptions.recursive,
                 multiSelectReferencePaths: multiSelectRefs.isEmpty ? nil : multiSelectRefs,
                 waitForViewportThumbnails: true
             )

@@ -184,6 +184,7 @@ enum PersonSearchService {
             currentImagePath: ordered.first,
             statusMessage: "Search for known person (\(ordered.count) images)",
             saveHistory: filesChanged || resolvedOptions.recursive,
+            useSpecificFilesMode: resolvedOptions.recursive,
             waitForViewportThumbnails: true
         )
         panel.close()

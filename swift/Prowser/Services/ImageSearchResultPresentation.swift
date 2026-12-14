@@ -12,6 +12,8 @@ enum ImageSearchResultPresentation {
         currentImagePath: String?,
         statusMessage: String,
         saveHistory: Bool,
+        /// Python `load_specific_files` / `refresh_from_configuration` — only for recursive search levels.
+        useSpecificFilesMode: Bool = false,
         multiSelectReferencePaths: [String]? = nil,
         waitForViewportThumbnails: Bool = false
     ) async {
@@ -30,7 +32,9 @@ enum ImageSearchResultPresentation {
         DuplicateGroupPresentation.clearDuplicatePresentation(appState: appState)
         appState.config.updateSetting("sort_mode", value: SortMode.custom.rawValue)
         appState.config.updateSetting("sort_reversed", value: false)
-        appState.setSpecificFilesActive(true)
+        if useSpecificFilesMode {
+            appState.setSpecificFilesActive(true)
+        }
 
         appState.fileData.setDisplayedImages(normalized)
 

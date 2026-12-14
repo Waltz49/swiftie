@@ -201,6 +201,7 @@ enum ClipTextSearchService {
                 currentImagePath: ordered.first,
                 statusMessage: "Text search (\(ordered.count) images)",
                 saveHistory: filesChanged || options.recursive,
+                useSpecificFilesMode: options.recursive,
                 waitForViewportThumbnails: true
             )
             closeProgressPanel()
