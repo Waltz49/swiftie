@@ -5,7 +5,7 @@ import Foundation
 enum ImageSearchResultPresentation {
     /// Shown under the progress bar while CLIP/CNN features are computed or loaded from cache.
     static let searchIndexingDetailText =
-        "Reading images and caching search metadata on this Mac. Your image files are not copied or stored by this process."
+        "Reading images and caching search metadata on this Mac.\nYour image files are not copied or stored by this process."
     static func applyCustomOrderedList(
         appState: AppState,
         orderedPaths: [String],
