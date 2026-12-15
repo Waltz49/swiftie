@@ -115,6 +115,7 @@ struct FileTreeView: NSViewRepresentable {
         context.coordinator.focusTreeIfRequested()
         context.coordinator.collapseUIIfRequested()
         context.coordinator.expandToCurrentDirectoryIfRequested()
+        context.coordinator.refreshRenameStatusMarksIfNeeded()
         if !appState.isFileTreeHighlightSyncSuspended,
            context.coordinator.consumeReloadIfRequested() {
             if appState.fileTreeReloadFilterOnly {
@@ -146,6 +147,7 @@ struct FileTreeView: NSViewRepresentable {
         private var lastCollapseUIToken = 0
         private var lastExpandToken = 0
         private var lastReloadToken = 0
+        private var lastRenameStatusRefreshToken = 0
         private var lastSyncActiveImageToken = 0
         private var lastSyncedDirectory: String?
         private var lastSyncedImagePath: String?
@@ -185,6 +187,25 @@ struct FileTreeView: NSViewRepresentable {
             guard appState.fileTreeReloadToken != lastReloadToken else { return false }
             lastReloadToken = appState.fileTreeReloadToken
             return true
+        }
+
+        func refreshRenameStatusMarksIfNeeded() {
+            guard appState.fileTreeRenameStatusRefreshToken != lastRenameStatusRefreshToken else { return }
+            lastRenameStatusRefreshToken = appState.fileTreeRenameStatusRefreshToken
+            guard appState.renameStatusManager.isEnabled, let outlineView else { return }
+            let paths = appState.fileTreeRenameStatusPathsToReload
+            appState.fileTreeRenameStatusPathsToReload = []
+            for path in paths {
+                reloadRenameStatusMarks(in: outlineView, directoryPath: path)
+            }
+        }
+
+        private func reloadRenameStatusMarks(in outlineView: NSOutlineView, directoryPath: String) {
+            guard let node = findNodeByPath(directoryPath) else { return }
+            reloadItemPreservingSelection(outlineView, node, reloadChildren: false)
+            node.children?
+                .filter(\.isDirectory)
+                .forEach { reloadItemPreservingSelection(outlineView, $0, reloadChildren: false) }
         }
 
         func focusTreeIfRequested() {
@@ -1253,6 +1274,8 @@ struct FileTreeView: NSViewRepresentable {
             migrateExpandedPaths(oldBase: oldNorm, newBase: newNorm)
             node.applyPathRename(fromBase: oldNorm, toBase: newNorm)
             appState.renameStatusManager.migrateDirectoryPath(from: oldPath, to: newPath)
+            let parentPath = URL(fileURLWithPath: newNorm).deletingLastPathComponent().standardizedFileURL.path
+            appState.scheduleRenameStatusRecheck(for: [newNorm, parentPath])
 
             guard let outlineView else { return }
             let sortOrderChanged = resortSiblingsAfterRename(renamedNode: node, outlineView: outlineView)
@@ -1560,7 +1583,8 @@ struct FileTreeView: NSViewRepresentable {
             if appState.renameStatusManager.isEnabled {
                 appState.renameStatusManager.scanVisibleDirectories(
                     [node.path],
-                    config: appState.config
+                    config: appState.config,
+                    filterPattern: appState.filterSettings.filterPattern
                 )
             }
             reloadItemPreservingSelection(outlineView, node, reloadChildren: true)

@@ -123,6 +123,10 @@ final class FileOperationsService {
         }
         if !trashed.isEmpty {
             appState.status.showFileOperation("Moved \(trashed.count) file(s) to Trash")
+            let parentDirectories = Array(Set(trashed.map {
+                URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path
+            }))
+            appState.scheduleRenameStatusRecheck(for: parentDirectories)
             let removed = Set(trashed.compactMap { FileDataModel.normalizePath($0) ?? $0 })
             DirectoryRefreshService.applyRemovedFiles(
                 appState: appState,

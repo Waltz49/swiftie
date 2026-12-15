@@ -226,6 +226,10 @@ final class AppState {
     var fileTreeCollapseUIToken = 0
     var fileTreeExpandToken = 0
     var fileTreeReloadToken = 0
+    /// Bumped after debounced rename-status rescans so the file tree can reload affected folder rows.
+    var fileTreeRenameStatusRefreshToken = 0
+    /// Directory paths whose folder rows should reload checkmarks (consumed by `FileTreeView`).
+    var fileTreeRenameStatusPathsToReload: [String] = []
     /// Session-only expanded directory paths (standardized); survives file-tree pane unmount.
     @ObservationIgnored
     var fileTreeExpandedDirectoryPaths: Set<String> = []
@@ -291,6 +295,9 @@ final class AppState {
     var previewPaneInLayout = false
     var chromeSavedLayout: ChromeSavedLayout?
     private let directoryWatcher = DirectoryWatcher()
+    private var pendingRenameStatusDirectories = Set<String>()
+    private var renameStatusDebounceTask: Task<Void, Never>?
+    private static let renameStatusDebounceNanos: UInt64 = 400_000_000
     private var pipeListener: NamedPipeListener?
     private var suppressDirectoryRefreshUntil: Date?
     /// Coalesces overlapping disk refresh scans (`DirectoryRefreshService.checkAndRefreshIfChanged`).
@@ -528,6 +535,11 @@ final class AppState {
 
         directoryWatcher.onRefresh = { [weak self] in
             guard let self else { return }
+            if self.renameStatusManager.isEnabled,
+               !self.isDirectoryRefreshSuppressed,
+               let directory = self.fileData.currentDirectory {
+                self.scheduleRenameStatusRecheck(for: [directory])
+            }
             DirectoryRefreshService.checkAndRefreshIfChanged(appState: self)
         }
 
@@ -975,14 +987,55 @@ final class AppState {
     func toggleRenameStatusChecking() {
         renameStatusManager.toggle()
         if renameStatusManager.isEnabled {
-            let visible = rootDirectoryPaths()
-            renameStatusManager.scanVisibleDirectories(visible, config: config)
+            let roots = rootDirectoryPaths()
+            renameStatusManager.fullScanFromRoots(
+                roots,
+                config: config,
+                filterPattern: filterSettings.filterPattern
+            )
             fileTreeReloadToken += 1
             status.show("Rename status checking enabled")
         } else {
+            renameStatusDebounceTask?.cancel()
+            renameStatusDebounceTask = nil
+            pendingRenameStatusDirectories.removeAll()
+            fileTreeRenameStatusPathsToReload = []
             fileTreeReloadToken += 1
             status.show("Rename status checking disabled")
         }
+    }
+
+    /// Debounced recheck for folders affected by in-app renames/deletes (port of `schedule_rename_status_check_after_rename`).
+    func scheduleRenameStatusRecheck(for directories: [String]) {
+        guard renameStatusManager.isEnabled else { return }
+        for directory in directories {
+            let trimmed = directory.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            pendingRenameStatusDirectories.insert(URL(fileURLWithPath: trimmed).standardizedFileURL.path)
+        }
+        guard !pendingRenameStatusDirectories.isEmpty else { return }
+        renameStatusDebounceTask?.cancel()
+        renameStatusDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.renameStatusDebounceNanos)
+            guard let self, !Task.isCancelled else { return }
+            self.flushScheduledRenameStatusRecheck()
+        }
+    }
+
+    private func flushScheduledRenameStatusRecheck() {
+        let directories = pendingRenameStatusDirectories
+        pendingRenameStatusDirectories.removeAll()
+        renameStatusDebounceTask = nil
+        guard renameStatusManager.isEnabled, !directories.isEmpty else { return }
+        for directory in directories {
+            renameStatusManager.scanVisibleDirectories(
+                [directory],
+                config: config,
+                filterPattern: filterSettings.filterPattern
+            )
+        }
+        fileTreeRenameStatusPathsToReload = Array(directories)
+        fileTreeRenameStatusRefreshToken += 1
     }
 
     private func rootDirectoryPaths() -> [String] {

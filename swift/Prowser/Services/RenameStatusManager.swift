@@ -40,33 +40,182 @@ final class RenameStatusManager {
         }
     }
 
-    func scanVisibleDirectories(_ directories: [String], config: AppConfig) {
+    /// Full recursive scan from each root (used when enabling the feature).
+    func fullScanFromRoots(_ roots: [String], config: AppConfig, filterPattern: String) {
         guard isEnabled else { return }
-        let template = config.string(forKey: "rename_prefix_template", default: "image-%d")
-        let incrementLength = config.int(forKey: "rename_increment_length", default: 4)
-        let filterPattern = config.string(forKey: "filter_pattern", default: "*")
-        let extensions = config.imageExtensions
-
-        for directory in directories {
-            let key = Self.normalizePath(directory)
-            statusCache[key] = Self.checkDirectoryStatus(
-                directory: directory,
-                renamePrefixTemplate: template,
-                incrementLength: incrementLength,
-                filterPattern: filterPattern,
-                extensions: extensions
+        let params = Self.scanParameters(config: config, filterPattern: filterPattern)
+        for root in roots {
+            updateStatusForDirectoryTree(
+                rootDirectory: root,
+                params: params,
+                visibleDirectories: nil
             )
         }
+    }
+
+    /// Scan visible directories and their immediate child folders (tree expand).
+    func scanVisibleDirectories(_ directories: [String], config: AppConfig, filterPattern: String) {
+        guard isEnabled else { return }
+        let params = Self.scanParameters(config: config, filterPattern: filterPattern)
+        for directory in directories {
+            updateStatusForDirectoryTree(
+                rootDirectory: directory,
+                params: params,
+                visibleDirectories: [directory]
+            )
+        }
+    }
+
+    private struct ScanParameters {
+        var renamePrefixTemplate: String
+        var incrementLength: Int
+        var maxDepth: Int
+        var filterPattern: String
+        var extensions: [String]
+    }
+
+    private static func scanParameters(config: AppConfig, filterPattern: String) -> ScanParameters {
+        let settings = config.rawSettings()
+        let renamePrefixTemplate = settings["rename_custom_prefix"] as? String ?? "image-%d"
+        return ScanParameters(
+            renamePrefixTemplate: renamePrefixTemplate,
+            incrementLength: config.int(forKey: "rename_increment_length", default: 5),
+            maxDepth: config.int(forKey: "rename_status_max_depth", default: 3),
+            filterPattern: filterPattern,
+            extensions: config.imageExtensions
+        )
+    }
+
+    private func updateStatusForDirectoryTree(
+        rootDirectory: String,
+        params: ScanParameters,
+        visibleDirectories: [String]?
+    ) {
+        let statusMap = Self.scanDirectoryTree(
+            rootDirectory: rootDirectory,
+            maxDepth: params.maxDepth,
+            renamePrefixTemplate: params.renamePrefixTemplate,
+            incrementLength: params.incrementLength,
+            filterPattern: params.filterPattern,
+            extensions: params.extensions,
+            visibleDirectories: visibleDirectories
+        )
+        applyStatusMap(statusMap)
         persistCache()
     }
 
+    private func applyStatusMap(_ statusMap: [String: Bool]) {
+        for (directory, status) in statusMap {
+            let key = Self.normalizePath(directory)
+            if status {
+                statusCache[key] = true
+            } else {
+                statusCache.removeValue(forKey: key)
+            }
+        }
+    }
+
     private func persistCache() {
-        guard let data = try? JSONSerialization.data(withJSONObject: statusCache) else { return }
+        let trueOnly = statusCache.filter { $0.value }
+        guard let data = try? JSONSerialization.data(withJSONObject: trueOnly) else { return }
         try? data.write(to: statusFileURL)
     }
 
     private static func normalizePath(_ path: String) -> String {
         URL(fileURLWithPath: path).standardizedFileURL.path
+    }
+
+    private static func scanDirectoryTree(
+        rootDirectory: String,
+        maxDepth: Int,
+        renamePrefixTemplate: String,
+        incrementLength: Int,
+        filterPattern: String,
+        extensions: [String],
+        visibleDirectories: [String]?
+    ) -> [String: Bool] {
+        var statusMap: [String: Bool] = [:]
+
+        if let visibleDirectories {
+            for directory in visibleDirectories {
+                guard isDirectory(at: directory) else { continue }
+                statusMap[directory] = checkDirectoryStatus(
+                    directory: directory,
+                    renamePrefixTemplate: renamePrefixTemplate,
+                    incrementLength: incrementLength,
+                    filterPattern: filterPattern,
+                    extensions: extensions
+                )
+                guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory) else { continue }
+                for entry in entries {
+                    let subdir = (directory as NSString).appendingPathComponent(entry)
+                    guard isDirectory(at: subdir) else { continue }
+                    statusMap[subdir] = checkDirectoryStatus(
+                        directory: subdir,
+                        renamePrefixTemplate: renamePrefixTemplate,
+                        incrementLength: incrementLength,
+                        filterPattern: filterPattern,
+                        extensions: extensions
+                    )
+                }
+            }
+        } else {
+            scanRecursive(
+                directory: rootDirectory,
+                currentDepth: 0,
+                maxDepth: maxDepth,
+                renamePrefixTemplate: renamePrefixTemplate,
+                incrementLength: incrementLength,
+                filterPattern: filterPattern,
+                extensions: extensions,
+                statusMap: &statusMap
+            )
+        }
+
+        return statusMap
+    }
+
+    private static func scanRecursive(
+        directory: String,
+        currentDepth: Int,
+        maxDepth: Int,
+        renamePrefixTemplate: String,
+        incrementLength: Int,
+        filterPattern: String,
+        extensions: [String],
+        statusMap: inout [String: Bool]
+    ) {
+        guard currentDepth <= maxDepth else { return }
+        guard isDirectory(at: directory) else { return }
+
+        statusMap[directory] = checkDirectoryStatus(
+            directory: directory,
+            renamePrefixTemplate: renamePrefixTemplate,
+            incrementLength: incrementLength,
+            filterPattern: filterPattern,
+            extensions: extensions
+        )
+
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
+        for entry in entries {
+            let subdir = (directory as NSString).appendingPathComponent(entry)
+            guard isDirectory(at: subdir) else { continue }
+            scanRecursive(
+                directory: subdir,
+                currentDepth: currentDepth + 1,
+                maxDepth: maxDepth,
+                renamePrefixTemplate: renamePrefixTemplate,
+                incrementLength: incrementLength,
+                filterPattern: filterPattern,
+                extensions: extensions,
+                statusMap: &statusMap
+            )
+        }
+    }
+
+    private static func isDirectory(at path: String) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }
 
     private static func checkDirectoryStatus(
@@ -76,10 +225,7 @@ final class RenameStatusManager {
         filterPattern: String,
         extensions: [String]
     ) -> Bool {
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDir), isDir.boolValue else {
-            return false
-        }
+        guard isDirectory(at: directory) else { return false }
 
         let dirname = (directory as NSString).lastPathComponent
         let prefix: String
@@ -87,16 +233,14 @@ final class RenameStatusManager {
             prefix = renamePrefixTemplate
                 .replacingOccurrences(of: "%d", with: dirname)
                 .replacingOccurrences(of: "%D", with: dirname)
+        } else if renamePrefixTemplate.isEmpty {
+            prefix = "image"
         } else {
             prefix = renamePrefixTemplate.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         }
 
-        let extSet = Set(
-            extensions.map {
-                let e = $0.lowercased()
-                return e.hasPrefix(".") ? e : ".\(e)"
-            }
-        )
+        let extSet = Set(extensions.map { AppConfig.normalizeExtension($0) })
+        guard !extSet.isEmpty else { return false }
 
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory) else {
             return false
@@ -107,7 +251,7 @@ final class RenameStatusManager {
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isFileDir), !isFileDir.boolValue else {
                 return false
             }
-            return extSet.contains((name as NSString).pathExtension.lowercased())
+            return extSet.contains(AppConfig.normalizeExtension((name as NSString).pathExtension))
         }
         guard !imageFiles.isEmpty else { return false }
 

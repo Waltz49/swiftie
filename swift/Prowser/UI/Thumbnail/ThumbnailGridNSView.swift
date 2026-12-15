@@ -96,13 +96,9 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
             invalidateSectionedOverlayEstimateCache()
         }
 
-        let forceRelayout: Bool
-        if case .reorderOnly = updateKind {
-            forceRelayout = true
-        } else {
-            forceRelayout = false
-        }
-        requestLayoutReloadIfNeeded(force: forceRelayout)
+        // Always force: layout caches overlay labels by index, and pathsOrderFingerprint only
+        // samples a few paths — a single-file rename can leave the snapshot unchanged.
+        requestLayoutReloadIfNeeded(force: true)
     }
 
     /// Apply `displayedImages` when the model changed but the grid missed a sync (loading canvas, coalesced refresh).
@@ -122,7 +118,9 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     private var cachedLockedFilenamesDirectory: String?
     private var lastVisiblePathsForReprioritize: [String] = []
     private var layoutDefersBackgroundLoads = false
-  private var layoutCoalescingDepth = 0
+    private var layoutCoalescingDepth = 0
+    /// Force flag deferred while ``performCoalescedLayoutUpdates`` is open.
+    private var pendingForcedLayoutReload = false
 
     private struct SectionedOverlayEstimateCache {
         var pathsFingerprint: UInt64 = 0
@@ -419,11 +417,16 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         layoutCoalescingDepth += 1
         body()
         layoutCoalescingDepth -= 1
-        reloadLayoutIfNeeded()
+        let force = pendingForcedLayoutReload
+        pendingForcedLayoutReload = false
+        reloadLayoutIfNeeded(force: force)
     }
 
     private func requestLayoutReloadIfNeeded(force: Bool = false) {
-        guard layoutCoalescingDepth == 0 else { return }
+        if layoutCoalescingDepth > 0 {
+            if force { pendingForcedLayoutReload = true }
+            return
+        }
         reloadLayoutIfNeeded(force: force)
     }
 

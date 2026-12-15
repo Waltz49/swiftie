@@ -856,6 +856,7 @@ final class RenamePrefixService {
 
         let renamedCount = actualRenames.count
         appState.status.show("Successfully renamed \(renamedCount) \(RenamePrefixPlanner.fileString(renamedCount))")
+        appState.scheduleRenameStatusRecheck(for: [targetDirectory])
     }
 
     // MARK: - .prsort rewrite (lock preservation)
