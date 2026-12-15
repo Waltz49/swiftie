@@ -217,14 +217,14 @@ enum SimilaritySearchService {
                     alwaysShow: true
                 )
             }
-            let filesChanged = Set(displayedSeed) != Set(ordered)
+            let listChanged = displayedSeed != ordered
             await ImageSearchResultPresentation.applyCustomOrderedList(
                 appState: appState,
                 orderedPaths: ordered,
                 currentImagePath: appState.fileData.currentImagePath,
                 statusMessage: statusMessage,
-                saveHistory: filesChanged || resolvedOptions.recursive,
-                useSpecificFilesMode: resolvedOptions.recursive,
+                saveHistory: listChanged || resolvedOptions.recursive,
+                useSpecificFilesMode: listChanged || resolvedOptions.recursive,
                 multiSelectReferencePaths: multiSelectRefs.isEmpty ? nil : multiSelectRefs,
                 waitForViewportThumbnails: true
             )

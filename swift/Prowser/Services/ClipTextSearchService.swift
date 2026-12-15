@@ -194,14 +194,14 @@ enum ClipTextSearchService {
                 "CLIP result count=\(ordered.count) threshold=\(String(format: "%.2f", threshold))"
             )
 
-            let filesChanged = Set(displayedSeed) != Set(ordered)
+            let listChanged = displayedSeed != ordered
             await ImageSearchResultPresentation.applyCustomOrderedList(
                 appState: appState,
                 orderedPaths: ordered,
                 currentImagePath: ordered.first,
                 statusMessage: "Text search (\(ordered.count) images)",
-                saveHistory: filesChanged || options.recursive,
-                useSpecificFilesMode: options.recursive,
+                saveHistory: listChanged || options.recursive,
+                useSpecificFilesMode: listChanged || options.recursive,
                 waitForViewportThumbnails: true
             )
             closeProgressPanel()

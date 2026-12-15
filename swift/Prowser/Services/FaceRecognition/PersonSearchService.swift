@@ -177,14 +177,14 @@ enum PersonSearchService {
 
         panel.beginIndeterminatePhase(label: "Updating thumbnail view…")
 
-        let filesChanged = Set(displayedSeed) != Set(ordered)
+        let listChanged = displayedSeed != ordered
         await ImageSearchResultPresentation.applyCustomOrderedList(
             appState: appState,
             orderedPaths: ordered,
             currentImagePath: ordered.first,
             statusMessage: "Search for known person (\(ordered.count) images)",
-            saveHistory: filesChanged || resolvedOptions.recursive,
-            useSpecificFilesMode: resolvedOptions.recursive,
+            saveHistory: listChanged || resolvedOptions.recursive,
+            useSpecificFilesMode: listChanged || resolvedOptions.recursive,
             waitForViewportThumbnails: true
         )
         panel.close()
