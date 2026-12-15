@@ -8,13 +8,13 @@
 #   3) rsyncs artifacts to REMOTE (edit pi@rpi:/models/ below)
 #
 # Prereqs: Python 3.12 or 3.13 venv (NOT venv_image_browser on Python 3.14).
-#   ./swift/Scripts/setup_model_export_venv.sh
+#   ./Scripts/setup_model_export_venv.sh
 #
 # Usage (from anywhere):
-#   ./swift/Scripts/publish_search_models.sh
-#   ./swift/Scripts/publish_search_models.sh --only clip_b32
-#   ./swift/Scripts/publish_search_models.sh --build-only
-#   ./swift/Scripts/publish_search_models.sh --upload-only
+#   ./Scripts/publish_search_models.sh
+#   ./Scripts/publish_search_models.sh --only clip_b32
+#   ./Scripts/publish_search_models.sh --build-only
+#   ./Scripts/publish_search_models.sh --upload-only
 
 set -euo pipefail
 
@@ -24,11 +24,11 @@ REMOTE="pi@rpi:/models/"
 #   https://waltzremote.com/swift-prowser/search-models/v1/clip_vit_b32_text.zip
 # Map REMOTE to whatever nginx/httpd serves as that v1 folder.
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VENV="${VENV:-$REPO_ROOT/venv_model_export}"
-ARTIFACTS="$REPO_ROOT/swift/ModelArtifacts"
-BUILD_SCRIPT="$REPO_ROOT/swift/Scripts/build_image_recognition_models.py"
-BUNDLED_MANIFEST="$REPO_ROOT/swift/Prowser/Resources/image_recognition_models.json"
+SWIFT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VENV="${VENV:-$SWIFT_ROOT/venv_model_export}"
+ARTIFACTS="$SWIFT_ROOT/ModelArtifacts"
+BUILD_SCRIPT="$SWIFT_ROOT/Scripts/build_image_recognition_models.py"
+BUNDLED_MANIFEST="$SWIFT_ROOT/Prowser/Resources/image_recognition_models.json"
 PYTHON="${PYTHON:-}"
 
 BUILD_ONLY=false
@@ -88,7 +88,7 @@ activate_venv() {
 check_python_deps() {
   if [[ ! -f "$VENV/bin/activate" ]]; then
     echo "Model export venv not found: $VENV" >&2
-    echo "Run: ./swift/Scripts/setup_model_export_venv.sh" >&2
+    echo "Run: ./Scripts/setup_model_export_venv.sh (from the swift package root)" >&2
     exit 1
   fi
   "$PYTHON" - <<'PY' || {
@@ -101,7 +101,7 @@ for mod in ("certifi", "torch", "torchvision", "transformers", "coremltools"):
         missing.append(mod)
 if missing:
     print("Missing Python packages:", ", ".join(missing), file=sys.stderr)
-    print("Run: ./swift/Scripts/setup_model_export_venv.sh", file=sys.stderr)
+    print("Run: ./Scripts/setup_model_export_venv.sh", file=sys.stderr)
     sys.exit(1)
 if sys.version_info >= (3, 14):
     print(
@@ -132,7 +132,7 @@ try:
     ml.save(p)
 except Exception as exc:
     print("coremltools cannot save models:", exc, file=sys.stderr)
-    print("Re-run: ./swift/Scripts/setup_model_export_venv.sh", file=sys.stderr)
+    print("Re-run: ./Scripts/setup_model_export_venv.sh", file=sys.stderr)
     sys.exit(1)
 PY
     exit 1

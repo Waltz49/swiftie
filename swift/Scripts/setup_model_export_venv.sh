@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Core ML model export requires Python 3.12 or 3.13 (NOT 3.14 — coremltools native libs fail).
 #
-# Usage (repo root):
-#   ./swift/Scripts/setup_model_export_venv.sh
+# Usage (from the swift package root):
+#   ./Scripts/setup_model_export_venv.sh
 #
 # Then:
-#   ./swift/Scripts/publish_search_models.sh
+#   ./Scripts/publish_search_models.sh
 
 set -euo pipefail
 
@@ -14,7 +14,7 @@ usage() {
 $(basename "$0") — create venv_model_export for Core ML search-model export.
 
 Uses Python 3.12 or 3.13 (coremltools does not support 3.14). Installs torch,
-transformers, huggingface_hub, and coremltools into repo-root venv_model_export/.
+transformers, huggingface_hub, and coremltools into swift/venv_model_export/.
 
 Used by: command line (maintainer); prerequisite for publish_search_models.sh.
 
@@ -26,7 +26,7 @@ Environment:
 Options:
   -h, --help            Show this help
 
-Then run: ./swift/Scripts/publish_search_models.sh
+Then run: ./Scripts/publish_search_models.sh
 EOF
 }
 
@@ -44,8 +44,8 @@ case "${1:-}" in
     ;;
 esac
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-VENV_DIR="$REPO_ROOT/venv_model_export"
+SWIFT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VENV_DIR="$SWIFT_ROOT/venv_model_export"
 
 pick_python() {
   if [[ -n "${MODEL_EXPORT_PYTHON:-}" ]]; then
@@ -113,4 +113,4 @@ print("coremltools OK:", ct.__version__)
 PY
 
 echo ""
-echo "Done. Run: ./swift/Scripts/publish_search_models.sh"
+echo "Done. Run: ./Scripts/publish_search_models.sh"

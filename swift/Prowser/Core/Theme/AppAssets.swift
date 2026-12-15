@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Bundled UI assets copied from repo-root `assets/`.
+/// Bundled UI assets from `Prowser/Resources/Assets` (SPM resource bundle).
 enum AppAssets {
     /// Locked-file overlay (`assets/padlock_bright.png`).
     static var padlockBright: NSImage? { nsImage(name: "padlock_bright") }

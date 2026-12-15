@@ -94,10 +94,10 @@ def collect_basenames() -> set[str]:
     return names
 
 
-def resolve_asset_files(basenames: set[str]) -> set[str]:
-    """Return concrete filenames (e.g. ``copy.png``) present or expected under Assets."""
+def resolve_asset_files(basenames: set[str]) -> tuple[set[str], list[str]]:
+    """Return (concrete filenames under Assets, missing logical basenames)."""
     if not ASSETS_DIR.is_dir():
-        return set()
+        return set(), sorted(basenames)
 
     by_stem: dict[str, list[str]] = {}
     for p in ASSETS_DIR.iterdir():
@@ -131,9 +131,7 @@ def resolve_asset_files(basenames: set[str]) -> set[str]:
             continue
         required.update(matches)
 
-    if missing:
-        print("warning: no file on disk for basename(s):", ", ".join(missing), file=sys.stderr)
-    return required
+    return required, missing
 
 
 def extras_on_disk(required_files: set[str]) -> list[str]:
@@ -155,7 +153,7 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Exit 1 if Resources/Assets contains files not required by Swift",
+        help="Exit 1 if required Assets are missing or extras are present",
     )
     parser.add_argument(
         "--list",
@@ -170,7 +168,7 @@ def main() -> int:
     args = parser.parse_args()
 
     basenames = collect_basenames()
-    required = resolve_asset_files(basenames)
+    required, missing = resolve_asset_files(basenames)
 
     if args.list:
         for fn in sorted(required):
@@ -178,13 +176,19 @@ def main() -> int:
         return 0
 
     if args.check:
+        failed = 0
+        if missing:
+            print("error: Swift Resources/Assets missing required basename(s):", file=sys.stderr)
+            for name in missing:
+                print(f"  {name}", file=sys.stderr)
+            failed = 1
         extra = extras_on_disk(required)
         if extra:
             print("error: Swift Resources/Assets contains files not used by the app:", file=sys.stderr)
             for fn in extra:
                 print(f"  {fn}", file=sys.stderr)
-            return 1
-        return 0
+            failed = 1
+        return failed
 
     if args.prune:
         import shutil
@@ -205,6 +209,10 @@ def main() -> int:
 
     print(f"basenames: {len(basenames)}")
     print(f"required files: {len(required)}")
+    if missing:
+        print(f"missing ({len(missing)}):")
+        for name in missing:
+            print(f"  {name}")
     extra = extras_on_disk(required)
     if extra:
         print(f"extras ({len(extra)}):")

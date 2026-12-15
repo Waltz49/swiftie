@@ -14,7 +14,7 @@
 #     (--version sets x.y.zzz in Info.plist instead of bumping the patch)
 #   ./Scripts/build_app.sh --dmg --upload
 #     (also scp DMG as swift-prowser-X.Y.Z.dmg + latest.dmg and prowser.php;
-#      updates repo README.md header for GitHub with the release version)
+#      updates swift/README.md header with the release version)
 #   ./Scripts/build_app.sh --nerb          # embed -p /tmp/nerb (PROWSER_PROFILE)
 #   ./Scripts/build_app.sh --reg           # default opener for jpg/jpeg/png/webp
 #   ./Scripts/build_app.sh --skip-dlib     # skip Vendor/dlib-install (face stub only)
@@ -89,10 +89,10 @@ create_dmg() {
 
 update_github_readme_release_header() {
     local version="$1"
-    local readme="$SWIFT_ROOT/../README.md"
+    local readme="$SWIFT_ROOT/README.md"
 
     if [[ ! -f "$readme" ]]; then
-        echo "error: GitHub README not found: $readme" >&2
+        echo "error: README not found: $readme" >&2
         exit 1
     fi
 
@@ -104,16 +104,16 @@ path, version = sys.argv[1], sys.argv[2]
 text = open(path, encoding="utf-8").read()
 new_header = f"# Prowser {version}"
 text2, n = re.subn(
-    r"^# Prowser(?: \d+\.\d+\.\d+)?\s*$",
+    r"^# Prowser(?: \d+\.\d+\.\d+|\s*\(Swift\))?\s*$",
     new_header,
     text,
     count=1,
     flags=re.MULTILINE,
 )
 if n != 1:
-    sys.exit(f"error: expected a single '# Prowser' header line in {path}")
+    sys.exit(f"error: expected a single '# Prowser' / '# Prowser (Swift)' header line in {path}")
 open(path, "w", encoding="utf-8").write(text2)
-print(f"Updated GitHub README header: {new_header}")
+print(f"Updated README header: {new_header}")
 PY
 }
 
@@ -121,7 +121,7 @@ upload_swift_release() {
     local dmg_path="$1"
     local version="$2"
     local remote="${PROWSER_SWIFT_UPLOAD_REMOTE:-pi@rpi:/var/www/waltzremote}"
-    local php_path="$SWIFT_ROOT/../prowser.php"
+    local php_path="$SWIFT_ROOT/prowser.php"
 
     if ! command -v scp >/dev/null; then
         echo "error: scp is required for --upload" >&2
@@ -170,45 +170,7 @@ hard_link_duplicate_resources_in_app() {
     python3 "$SCRIPT_DIR/hard_link_duplicate_files.py" --app-resources-only "$app_path"
 }
 
-# Swift bundles PNG/SVG UI icons from Prowser/Resources/Assets (SPM .process), not repo-root assets/.
-# Keep Swift-only Dock icons local — repo assets/ has the Python blue run_from_source_icon.png.
-_SWIFT_LOCAL_UI_ASSETS=(
-    run_from_source_icon.png
-    Prowser.icns
-    Prowser.png
-)
-
-sync_repo_ui_assets() {
-    local repo_assets
-    repo_assets="$(cd "$SWIFT_ROOT/.." && pwd)/assets"
-    local dest="$SWIFT_ROOT/Prowser/Resources/Assets"
-    if [[ ! -d "$repo_assets" ]]; then
-        echo "warning: repo UI assets not found at $repo_assets; skipping sync" >&2
-        return 0
-    fi
-    mkdir -p "$dest"
-    local fn copied=0 skip
-    while IFS= read -r fn; do
-        [[ -z "$fn" ]] && continue
-        skip=0
-        for local_fn in "${_SWIFT_LOCAL_UI_ASSETS[@]}"; do
-            if [[ "$fn" == "$local_fn" ]]; then
-                skip=1
-                break
-            fi
-        done
-        [[ "$skip" -eq 1 ]] && continue
-        if [[ -f "$repo_assets/$fn" ]]; then
-            cp -f "$repo_assets/$fn" "$dest/"
-            copied=$((copied + 1))
-        fi
-    done < <(python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --list)
-    if [[ "$copied" -gt 0 ]]; then
-        echo "Synced $copied runtime UI asset file(s) from $repo_assets → Prowser/Resources/Assets"
-    fi
-    python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --prune
-}
-
+# UI icons live only under Prowser/Resources/Assets (SPM .process). No sync from parent/Python assets/.
 verify_swift_runtime_assets() {
     python3 "$SCRIPT_DIR/list_swift_runtime_assets.py" --check
 }
@@ -429,7 +391,7 @@ Options:
   --skip-dlib             Do not build Vendor/dlib-install (face recognition stub only)
   --dmg [PATH]            Create installer DMG (bumps patch version, regenerates prowser.php; hard-links duplicate Resources; default DMG: /tmp/swift-prowser-VERSION.dmg)
   --version X.Y.ZZZ       Set CFBundleShortVersionString (x.y.zzz); with --dmg, skips auto patch bump
-  --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE); set repo README.md header to released version
+  --upload                Implies --dmg; scp DMG (swift-prowser-X.Y.Z.dmg + latest.dmg) and prowser.php (PROWSER_SWIFT_UPLOAD_REMOTE); set swift/README.md header to released version
   --reg                   Register this .app as the default opener for jpg, jpeg, png, webp
   --fda                   After build: reset TCC + open FDA Settings (no clipboard/dialog)
   --install               Copy signed .app to /Applications/swift-prowser.app for a stable FDA target
@@ -539,7 +501,6 @@ fi
 OUTPUT="$(cd "$(dirname "$OUTPUT")" && pwd)/$(basename "$OUTPUT")"
 
 cd "$SWIFT_ROOT"
-sync_repo_ui_assets
 verify_swift_runtime_assets
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
     ensure_native_dlib
@@ -560,7 +521,6 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
     fi
 else
     echo "Skipping build; packaging existing $CONFIG artifacts..."
-    echo "warning: UI asset sync ran, but SPM only re-embeds Resources/Assets on rebuild (omit --skip-build)" >&2
 fi
 
 BUILD_DIR="$(swift build $SWIFT_BUILD_VERBOSE -c "$CONFIG" --product Prowser --show-bin-path)"

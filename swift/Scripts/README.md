@@ -6,7 +6,7 @@ Every executable script supports `-h` / `--help` (description, who uses it, para
 ## App build and run
 
 - **`build_app.sh`** — Build the Prowser `.app` bundle (release by default); optional DMG, upload, debug build, dlib, and bench CLI flags.
-- **`list_swift_runtime_assets.py`** — Allowlist UI assets under `Prowser/Resources/Assets` (used by `build_app.sh` sync/prune/verify; `--check`, `--prune`, `--list`).
+- **`list_swift_runtime_assets.py`** — Allowlist UI assets under `Prowser/Resources/Assets` (used by `build_app.sh` verify; `--check`, `--prune`, `--list`).
 - **`run.sh`** — Build and launch the debug app (default via `open` for proper keyboard focus).
 - **`test.sh`** — Run Swift package unit tests (`swift test`).
 - **`build_dlib_macos.sh`** — Build static dlib into `Vendor/dlib-install` for native face encoding.
@@ -17,12 +17,12 @@ Every executable script supports `-h` / `--help` (description, who uses it, para
 - **`copy_swift_project_files.sh`** — Copy a minimal source tree into a DMG “source” folder (or other target).
 - **`setup_source_preblessed.sh`** — One-time Finder layout for the gitignored `source_preblessed` DMG template folder.
 - **`apply_source_folder_icon.swift`** — Set a custom folder icon from a HEIC/PNG image.
-- **`adapt_prowser_php_for_swift.py`** — Regenerate repo `prowser.php` for Swift download links and SEO version from `Info.plist`.
+- **`adapt_prowser_php_for_swift.py`** — Regenerate `swift/prowser.php` from `Scripts/prowser_php_reference.php` (version from `Info.plist`).
 - **`fda_walkthrough.sh`** — Helper for granting Full Disk Access to ad-hoc/dev `.app` builds (opens Settings, clipboard path).
 
 ## Image generation Python sync and catalog
 
-- **`sync_imagegen_python.sh`** — Rsync image-gen Python from the monorepo root into `swift/ImageGenPython/`.
+- **`sync_imagegen_python.sh`** — Optional maintainer rsync from a sibling Python tree into `ImageGenPython/` (not used by `build_app.sh`; package already vendors that tree).
 - **`generate_imagegen_catalog_snapshot.sh`** — Regenerate `ImageGenPluginCatalogSnapshot.json` from vendored plugins.
 - **`diff_imagegen_catalog_snapshot.sh`** — CI-style check that Python plugins match the Swift catalog snapshot.
 - **`verify_plugin_catalog_ids.sh`** — Verify `ImageGenPluginCatalog.swift` plugin IDs match the JSON snapshot.

@@ -6,7 +6,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SWIFT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$SWIFT_ROOT/.." && pwd)"
 DMG_ASSETS="$SCRIPT_DIR/DmgAssets"
 
 FORCE=0
@@ -132,7 +131,7 @@ copy_file "$SWIFT_ROOT/setup.sh" "$TARGET_DIR/setup.sh"
 copy_file "$SWIFT_ROOT/run.sh" "$TARGET_DIR/run.sh"
 copy_file "$SWIFT_ROOT/README.md" "$TARGET_DIR/README.md"
 copy_file "$SWIFT_ROOT/KEYBOARD.md" "$TARGET_DIR/KEYBOARD.md"
-copy_file "$REPO_ROOT/LICENSE" "$TARGET_DIR/LICENSE"
+copy_file "$SWIFT_ROOT/LICENSE" "$TARGET_DIR/LICENSE"
 
 copy_tree "$SWIFT_ROOT/Prowser" "$TARGET_DIR/Prowser"
 copy_tree "$SWIFT_ROOT/ProwserDlibBridge" "$TARGET_DIR/ProwserDlibBridge"

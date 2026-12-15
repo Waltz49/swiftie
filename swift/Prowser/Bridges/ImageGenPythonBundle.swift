@@ -1,6 +1,6 @@
 import Foundation
 
-/// Vendored `swift/ImageGenPython` tree (synced from monorepo; see `Scripts/sync_imagegen_python.sh`).
+/// Vendored `ImageGenPython` tree under the Swift package / app resources.
 enum ImageGenPythonBundle {
     static let bundleResourceName = "ImageGenPython"
 
@@ -25,9 +25,9 @@ enum ImageGenPythonBundle {
         return nil
     }
 
-    /// `swift/ImageGenPython` when running via `swift run` from the package.
+    /// Package-local `ImageGenPython` when running via `swift run`.
     private static func devPackageImageGenRoot() -> URL {
-        // Prowser/Bridges/ImageGenPythonBundle.swift → swift/ImageGenPython
+        // Prowser/Bridges/ImageGenPythonBundle.swift → ImageGenPython
         let bridges = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         return bridges
             .deletingLastPathComponent()
@@ -35,30 +35,9 @@ enum ImageGenPythonBundle {
             .appendingPathComponent(bundleResourceName, isDirectory: true)
     }
 
-    /// Colon-separated ``PYTHONPATH`` for worker subprocesses.
-    ///
-    /// Always includes ``bundleRoot`` (``imagegen_plugins``, ``config``, …).
-    /// Check LoRAs probe CNN uses headless torchvision ResNet in ``imagegen_plugins`` (no Qt).
-    /// ``search`` may still be on the path for other imagegen plugins; when not vendored under
-    /// ``bundleRoot``, append the monorepo root (``swift/ImageGenPython`` → parent ``swift`` → repo root).
+    /// Colon-separated ``PYTHONPATH`` for worker subprocesses (bundle root only).
     nonisolated static func pythonPath(forBundleRoot bundleRoot: URL) -> String {
-        var entries = [bundleRoot.path]
-        let vendoredSearch = bundleRoot.appendingPathComponent("search", isDirectory: true)
-        if !FileManager.default.fileExists(atPath: vendoredSearch.path),
-           let repoRoot = monorepoRootForBundledDevLayout(imageGenRoot: bundleRoot) {
-            entries.append(repoRoot.path)
-        }
-        return entries.joined(separator: ":")
-    }
-
-    /// ``…/swift/ImageGenPython`` in the monorepo; nil for shipped ``Resources/.../ImageGenPython`` only trees.
-    nonisolated private static func monorepoRootForBundledDevLayout(imageGenRoot: URL) -> URL? {
-        let swiftPackage = imageGenRoot.deletingLastPathComponent()
-        guard swiftPackage.lastPathComponent == "swift" else { return nil }
-        let repoRoot = swiftPackage.deletingLastPathComponent()
-        let searchDir = repoRoot.appendingPathComponent("search", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: searchDir.path) else { return nil }
-        return repoRoot
+        bundleRoot.path
     }
 
     nonisolated static func applyPythonEnvironment(

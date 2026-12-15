@@ -39,8 +39,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUT = REPO_ROOT / "swift" / "ModelArtifacts"
+SWIFT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUT = SWIFT_ROOT / "ModelArtifacts"
 
 
 def sha256_file(path: Path) -> str:
@@ -230,7 +230,7 @@ def _require_working_coremltools() -> None:
             "Error: Python 3.14 is not supported for Core ML export (coremltools native libs).",
             file=sys.stderr,
         )
-        print("Use: ./swift/Scripts/setup_model_export_venv.sh", file=sys.stderr)
+        print("Use: ./Scripts/setup_model_export_venv.sh (from the swift package root)", file=sys.stderr)
         sys.exit(1)
 
 

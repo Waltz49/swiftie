@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate swiftie/prowser.php from the reference prowser.php (Swift-only site copy)."""
+"""Generate swift/prowser.php from the vendored PHP reference (Swift-only site copy)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import plistlib
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-SOURCE = Path("/Users/douglasnadel/dev/testchat/image_browser/prowser.php")
-DEST = ROOT / "prowser.php"
-INFO_PLIST = ROOT / "swift" / "Prowser" / "Resources" / "Info.plist"
+SWIFT_ROOT = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parent / "prowser_php_reference.php"
+DEST = SWIFT_ROOT / "prowser.php"
+INFO_PLIST = SWIFT_ROOT / "Prowser" / "Resources" / "Info.plist"
 
 SWIFT_DMG_LATEST = "latest.dmg"
 SWIFT_GITHUB_URL = "https://github.com/Waltz49/swiftie"
@@ -472,7 +472,7 @@ $seo_keywords = 'Prowser, macOS, Apple silicon, image browser, photo viewer, sim
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate swiftie/prowser.php from the reference Python prowser.php (Swift-only site).",
+        description="Generate swift/prowser.php from Scripts/prowser_php_reference.php (Swift-only site).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Used by: build_app.sh (--dmg / release upload).\n\n"
