@@ -43,6 +43,10 @@ final class MfluxToolchain {
                 env["VIRTUAL_ENV"] = venvRoot.deletingLastPathComponent().path
             }
         }
+        // mflux CLIs run Framework Python; keep matplotlib off the Cocoa/Dock path.
+        if (env["MPLBACKEND"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            env["MPLBACKEND"] = "Agg"
+        }
         return env
     }
 

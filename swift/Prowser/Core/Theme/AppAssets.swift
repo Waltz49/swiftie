@@ -16,10 +16,21 @@ enum AppAssets {
         return NSImage(contentsOf: url)
     }
 
-    /// Dock / About / empty-state icon. Prefers bundled icns, then PNG, then the system app icon.
+    /// True when launched from a packaged `.app` (not `swift run` / `.build` executable).
+    static var isRunningFromAppBundle: Bool {
+        Bundle.main.bundleURL.pathExtension.lowercased() == "app"
+    }
+
+    /// Dock / About / empty-state icon.
+    /// Packaged `.app` uses `Prowser.icns`; source runs use the S-overlay PNG (Python parity).
     static var applicationIcon: NSImage? {
-        nsImage(name: "Prowser", fileExtension: "icns")
-            ?? nsImage(name: "Prowser", fileExtension: "png")
+        if isRunningFromAppBundle {
+            return nsImage(name: "Prowser", fileExtension: "icns")
+                ?? nsImage(name: "Prowser", fileExtension: "png")
+                ?? NSImage(named: NSImage.applicationIconName)
+        }
+        return nsImage(name: "run_from_source_icon", fileExtension: "png")
+            ?? nsImage(name: "Prowser", fileExtension: "icns")
             ?? NSImage(named: NSImage.applicationIconName)
     }
 

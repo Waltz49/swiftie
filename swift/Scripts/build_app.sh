@@ -171,6 +171,13 @@ hard_link_duplicate_resources_in_app() {
 }
 
 # Swift bundles PNG/SVG UI icons from Prowser/Resources/Assets (SPM .process), not repo-root assets/.
+# Keep Swift-only Dock icons local — repo assets/ has the Python blue run_from_source_icon.png.
+_SWIFT_LOCAL_UI_ASSETS=(
+    run_from_source_icon.png
+    Prowser.icns
+    Prowser.png
+)
+
 sync_repo_ui_assets() {
     local repo_assets
     repo_assets="$(cd "$SWIFT_ROOT/.." && pwd)/assets"
@@ -180,9 +187,17 @@ sync_repo_ui_assets() {
         return 0
     fi
     mkdir -p "$dest"
-    local fn copied=0
+    local fn copied=0 skip
     while IFS= read -r fn; do
         [[ -z "$fn" ]] && continue
+        skip=0
+        for local_fn in "${_SWIFT_LOCAL_UI_ASSETS[@]}"; do
+            if [[ "$fn" == "$local_fn" ]]; then
+                skip=1
+                break
+            fi
+        done
+        [[ "$skip" -eq 1 ]] && continue
         if [[ -f "$repo_assets/$fn" ]]; then
             cp -f "$repo_assets/$fn" "$dest/"
             copied=$((copied + 1))

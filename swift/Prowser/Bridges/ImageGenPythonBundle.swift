@@ -68,6 +68,11 @@ enum ImageGenPythonBundle {
     ) {
         env["PYTHONPATH"] = pythonPath(forBundleRoot: bundleRoot)
         env["PYTHONUNBUFFERED"] = "1"
+        // Framework Python + matplotlib defaults to the Cocoa "macosx" backend, which
+        // registers Python.app in the Dock. Force a headless backend for workers.
+        if (env["MPLBACKEND"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            env["MPLBACKEND"] = "Agg"
+        }
         if let profilePath, !profilePath.isEmpty {
             env["PROWSER_PROFILE"] = profilePath
         }

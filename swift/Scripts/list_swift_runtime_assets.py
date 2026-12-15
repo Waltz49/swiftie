@@ -20,6 +20,7 @@ ASSETS_DIR = PROW_SER / "Resources" / "Assets"
 _STATIC_BASENAMES = frozenset(
     {
         "Prowser",
+        "run_from_source_icon",  # Swift Dock icon for `swift run`; not synced from repo assets/
         "padlock_bright",
         "noimage",
         "lorablob",
