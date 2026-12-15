@@ -21,7 +21,7 @@ struct FileTreeToolbarView: View {
                 tooltip: (
                     "Toggle Rename Status Check\n"
                     + "Check if files matching filter pattern also match rename pattern "
-                    + "and are sequentially numbered"
+                    + "and numbering length"
                 ),
                 imageProvider: { hover in
                     PenDrawnIcons.renameStatusCheckmarkIcon(

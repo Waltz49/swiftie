@@ -262,17 +262,12 @@ final class RenameStatusManager {
         }
         guard !imageFiles.isEmpty else { return false }
 
-        var numbers: [Int] = []
         for filename in imageFiles {
-            guard let number = extractNumber(from: filename, prefix: prefix, incrementLength: incrementLength) else {
+            if extractNumber(from: filename, prefix: prefix, incrementLength: incrementLength) == nil {
                 return false
             }
-            numbers.append(number)
         }
-        numbers.sort()
-        let minNumber = numbers[0]
-        let expected = Set(minNumber..<(minNumber + numbers.count))
-        return expected == Set(numbers)
+        return true
     }
 
     private static func extractNumber(
