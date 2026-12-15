@@ -434,11 +434,6 @@ final class RenamePrefixService {
         }()
 
         let isPartialSelection = imagesToRename.count < displayedImages.count
-        NSLog(
-            "[RenamePrefix] prefix=%@ digits=%d start=%d sort=%@ dates=%@ dir=%@ selected=%d displayed=%d partial=%@",
-            prefix, incrementLength, startingNumber, sortMode.rawValue, dateChangeMode.rawValue,
-            orderDirection.rawValue, imagesToRename.count, displayedImages.count, isPartialSelection ? "YES" : "NO"
-        )
 
         // --------- SORT LOGIC ------------------
         var originalDisplayedOrder: [String]?
@@ -550,11 +545,6 @@ final class RenamePrefixService {
 
         let tempPrefix = RenamePrefixPlanner.findAvailableTempPrefix(in: targetDirectory)
         let actualRenames = targetMappings.filter { $0.source != $0.target }
-        for mapping in targetMappings.prefix(8) {
-            NSLog("[RenamePrefix] %@ -> %@",
-                  (mapping.source as NSString).lastPathComponent, (mapping.target as NSString).lastPathComponent)
-        }
-        NSLog("[RenamePrefix] %d mapping(s), %d actual rename(s)", targetMappings.count, actualRenames.count)
 
         // Nothing to rename: dates may still need updating
         if actualRenames.isEmpty {

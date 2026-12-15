@@ -595,10 +595,6 @@ enum DirectoryRefreshService {
             appState: appState,
             trustPreSortedFromDirectoryLoad: false
         )
-        NSLog(
-            "[RenamePrefix] reloadListingAfterRename dir=%@ scanned=%d ordered=%d priorDisplayed=%d",
-            directory, scanned.count, ordered.count, appState.fileData.displayedImages.count
-        )
         appState.thumbnailGridHost?.clearThumbnails()
         appState.fileData.setDisplayedImages(ordered)
         appState.thumbnailGridHost?.refreshVisibleThumbnailsAfterBrowseExit()

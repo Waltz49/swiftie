@@ -64,8 +64,10 @@ final class AuxiliaryDialogController: NSObject, NSWindowDelegate {
                 }
                 return
             }
+            // Ordered-out leftover: drop SwiftUI tree so key monitors dismantle before reuse.
             existing.window.delegate = nil
             sessions.removeValue(forKey: id)
+            existing.window.contentViewController = nil
             existing.window.close()
         }
 
@@ -105,9 +107,11 @@ final class AuxiliaryDialogController: NSObject, NSWindowDelegate {
     func close(_ id: String) {
         guard let session = sessions.removeValue(forKey: id) else { return }
         session.window.delegate = nil
-        if session.window.isVisible {
-            session.window.close()
-        }
+        // Detach hosting controller so embedded key monitors (e.g. DialogButtonRow) stop;
+        // isReleasedWhenClosed is false, so close alone can leave the SwiftUI tree alive.
+        session.window.contentViewController = nil
+        session.window.orderOut(nil)
+        session.window.close()
         session.onClose()
     }
 
