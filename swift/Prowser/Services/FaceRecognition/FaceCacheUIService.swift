@@ -93,8 +93,8 @@ enum FaceCacheUIService {
         panel.setRemainingExtractionsForEstimate(missingCount)
         panel.update(label: "Caching faces…")
 
-        FaceGatheringCoordinator.setForegroundFaceScanActive(true, profile: profile)
-        defer { FaceGatheringCoordinator.setForegroundFaceScanActive(false, profile: profile) }
+        await FaceGatheringCoordinator.beginForegroundFaceScan(profile: profile)
+        defer { FaceGatheringCoordinator.endForegroundFaceScan(profile: profile) }
 
         let count = await FaceScanRunner.runScanAsync(
             profile: profile,

@@ -58,6 +58,7 @@ final class BackgroundImageRecognitionController {
     private var cnnPathsExaminedSinceFind = 0
     private static let idleScanBackoffSeconds: UInt64 = 120
     private var lastIdleSkipLogTime: Date?
+    private var lastIdleSkipReason: String?
     private var pendingThumbnailBatchStartOffset = 0
     private var pendingThumbnailBatchPathCount = 0
     private var pendingFaceBatchStartOffset = 0
@@ -222,18 +223,44 @@ final class BackgroundImageRecognitionController {
         appState?.eventBus.emit(.backgroundIndexingStateChanged)
     }
 
-    /// Suspend idle batches while foreground search or other long cache-touching work runs.
+    /// Suspend idle batches (cancel in-flight). Does **not** wait for the batch to finish.
+    /// Prefer ``suspendAndWaitUntilBackgroundIdleStopped`` for any cache write/delete.
     func suspendBackgroundIdleProcessing() {
         backgroundIdleSuspendDepth += 1
         cancelBatch()
+    }
+
+    /// Cancel any in-flight idle extract and wait until it has fully stopped.
+    /// Use before any surface that writes or deletes thumbnail / feature / face caches so
+    /// background extracts cannot race or overwrite those updates.
+    func suspendAndWaitUntilBackgroundIdleStopped() async {
+        backgroundIdleSuspendDepth += 1
+        cancelBatch()
+        await waitForInFlightBatchToFinish()
+    }
+
+    /// Run `body` only after idle extract has fully stopped; always resume afterward.
+    func withBackgroundIdleFullyStopped<T>(
+        _ body: () async throws -> T
+    ) async rethrows -> T {
+        await suspendAndWaitUntilBackgroundIdleStopped()
+        defer { resumeBackgroundIdleProcessing() }
+        return try await body()
+    }
+
+    /// Await completion of a cancelled or running batch (no-op if none).
+    func waitForInFlightBatchToFinish() async {
+        guard let task = batchTask else { return }
+        await task.value
     }
 
     func resumeBackgroundIdleProcessing() {
         backgroundIdleSuspendDepth = max(0, backgroundIdleSuspendDepth - 1)
     }
 
-    func suspendForForegroundSearch() {
-        suspendBackgroundIdleProcessing()
+    /// Foreground CNN/CLIP/search must wait for idle extract to stop before writing feature caches.
+    func suspendForForegroundSearch() async {
+        await suspendAndWaitUntilBackgroundIdleStopped()
     }
 
     func resumeAfterForegroundSearch() {
@@ -302,7 +329,8 @@ final class BackgroundImageRecognitionController {
     private func cancelBatch() {
         batchGeneration += 1
         batchTask?.cancel()
-        batchTask = nil
+        // Keep `batchTask` until the task finishes so callers can await a full stop.
+        // `finishBackgroundBatch` clears it; `schedulerTick` will not start another while it is set.
         setProcessing(false)
     }
 
@@ -457,16 +485,23 @@ final class BackgroundImageRecognitionController {
         reason: String,
         imagePaths: [String]? = nil
     ) async {
-        guard appState.config.bool(forKey: "debug_mode") else { return }
         let now = Date()
-        if let lastIdleSkipLogTime, now.timeIntervalSince(lastIdleSkipLogTime) < 30 {
+        // Same reason: rate-limit. New reason (e.g. idle-wait → no work): log immediately so
+        // the session log does not look stuck during the fully-warm 120s backoff.
+        let reasonChanged = lastIdleSkipReason != reason
+        if !reasonChanged,
+           let lastIdleSkipLogTime,
+           now.timeIntervalSince(lastIdleSkipLogTime) < 30 {
             return
         }
         lastIdleSkipLogTime = now
+        lastIdleSkipReason = reason
+        // Always log the skip reason so a warm/idle/suspended scheduler is not mistaken for a hang.
         BackgroundIdleProcessingLog.logEvent(
             logFileURL: appState.sessionViewLogURL,
             "Background - Idle skip - \(reason)"
         )
+        guard appState.config.bool(forKey: "debug_mode") else { return }
         await logScanDirectoriesReport(
             appState: appState,
             directories: directories,
@@ -842,14 +877,21 @@ final class BackgroundImageRecognitionController {
         )
         if generation == batchGeneration {
             setProcessing(false)
-            batchTask = nil
         }
+        // Always clear when this batch ends (including cancelled generations) so the
+        // scheduler can start again and awaiters of `waitForInFlightBatchToFinish` unblock.
+        batchTask = nil
     }
 
-    private func logBackgroundStart(appState: AppState, kind: BackgroundIdleProcessingLogKind) {
+    private func logBackgroundStart(
+        appState: AppState,
+        kind: BackgroundIdleProcessingLogKind,
+        firstImagePath: String?
+    ) {
         BackgroundIdleProcessingLog.logStart(
             logFileURL: appState.sessionViewLogURL,
-            kind: kind
+            kind: kind,
+            firstImagePath: firstImagePath
         )
     }
 
@@ -859,7 +901,7 @@ final class BackgroundImageRecognitionController {
         logKind: BackgroundIdleProcessingLogKind,
         generation: Int
     ) async {
-        logBackgroundStart(appState: appState, kind: logKind)
+        logBackgroundStart(appState: appState, kind: logKind, firstImagePath: paths.first)
         setProcessing(true)
         var processedCount = 0
         defer {
@@ -884,8 +926,11 @@ final class BackgroundImageRecognitionController {
         var skippedAlreadyCached = 0
         var failed = 0
         let diskIndex = await appState.thumbnailCache.diskThumbnailIndex()
+        let fm = FileManager.default
         for path in paths {
             if shouldCancel() { return }
+            // Live on-disk name is the source of truth — never extract for a vanished path.
+            guard fm.fileExists(atPath: path) else { continue }
             if await appState.thumbnailCache.isThumbnailSatisfiedOnDisk(
                 for: path,
                 size: thumbSize,
@@ -921,7 +966,7 @@ final class BackgroundImageRecognitionController {
         logKind: BackgroundIdleProcessingLogKind,
         generation: Int
     ) async {
-        logBackgroundStart(appState: appState, kind: logKind)
+        logBackgroundStart(appState: appState, kind: logKind, firstImagePath: paths.first)
         setProcessing(true)
         var processedCount = 0
         defer {
@@ -943,11 +988,14 @@ final class BackgroundImageRecognitionController {
         }
 
         let workKind: BackgroundWorkKind = logKind == .clip ? .clip : .cnn
+        // Live on-disk names only — drop anything already renamed/removed since collect.
+        let livePaths = paths.filter { FileManager.default.fileExists(atPath: $0) }
+        guard !livePaths.isEmpty else { return }
         do {
             switch workKind {
             case .clip:
                 _ = try await appState.imageRecognition.clipImageFeatures(
-                    for: paths,
+                    for: livePaths,
                     config: appState.config,
                     progress: { _, _, _ in },
                     shouldCancel: shouldCancel,
@@ -955,7 +1003,7 @@ final class BackgroundImageRecognitionController {
                 )
             case .cnn:
                 _ = try await appState.imageRecognition.cnnFeatures(
-                    for: paths,
+                    for: livePaths,
                     config: appState.config,
                     progress: { _, _, _ in },
                     shouldCancel: shouldCancel,
@@ -965,7 +1013,7 @@ final class BackgroundImageRecognitionController {
                 return
             }
             if !shouldCancel() {
-                processedCount = paths.count
+                processedCount = livePaths.count
             }
         } catch {
             return
@@ -978,7 +1026,7 @@ final class BackgroundImageRecognitionController {
         logKind: BackgroundIdleProcessingLogKind,
         generation: Int
     ) async {
-        logBackgroundStart(appState: appState, kind: logKind)
+        logBackgroundStart(appState: appState, kind: logKind, firstImagePath: paths.first)
         setProcessing(true)
         var processedCount = 0
         defer {
@@ -1002,7 +1050,9 @@ final class BackgroundImageRecognitionController {
         let profile = appState.config.profilePaths
         let faceCache = appState.faceCache
         let extensions = appState.config.imageExtensions
-        let pathsCopy = paths
+        // Live on-disk names only — drop anything already renamed/removed since collect.
+        let pathsCopy = paths.filter { FileManager.default.fileExists(atPath: $0) }
+        guard !pathsCopy.isEmpty else { return }
         let work = Task(priority: .utility) {
             FaceScanRunner.runScan(
                 profile: profile,

@@ -94,8 +94,8 @@ enum PersonSearchService {
         panel.setRemainingExtractionsForEstimate(max(missingCount, 1))
         panel.update(label: missingCount == 0 ? "Searching for known person…" : "Caching faces…")
 
-        FaceGatheringCoordinator.setForegroundFaceScanActive(true, profile: profile)
-        defer { FaceGatheringCoordinator.setForegroundFaceScanActive(false, profile: profile) }
+        await FaceGatheringCoordinator.beginForegroundFaceScan(profile: profile)
+        defer { FaceGatheringCoordinator.endForegroundFaceScan(profile: profile) }
 
         if missingCount > 0 {
             let cached = await FaceScanRunner.runScanAsync(

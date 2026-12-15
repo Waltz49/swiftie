@@ -53,7 +53,7 @@ enum ClipTextSearchService {
             extra: scopeExtra
         )
 
-        appState.backgroundImageRecognition.suspendForForegroundSearch()
+        await appState.backgroundImageRecognition.suspendForForegroundSearch()
         defer { appState.backgroundImageRecognition.resumeAfterForegroundSearch() }
 
         let modelIDs = ModelManifest.clipBundleIDs(for: clipName)

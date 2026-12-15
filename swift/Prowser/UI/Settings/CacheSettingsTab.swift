@@ -85,37 +85,46 @@ struct CacheSettingsTab: View {
                             appState.backgroundImageRecognition.setEnabled(on)
                         }
                         if FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions) {
-                            SettingsPreferenceToggleRow(
-                                title: "Gather face data while idle",
-                                subtitle: "While idle, extract and cache face encodings for favorites, recent folders, and the current directory.",
-                                isOn: $extractFaces
-                            )
-                            .disabled(!faceIndexingAvailable)
-                            .help(
-                                faceIndexingAvailable
-                                    ? "Pre-compute face encodings for known-person search. Runs one idle task at a time with thumbnails and CLIP/CNN."
-                                    : "Install face recognition models (Settings → Face Recognition) to enable idle face collection."
-                            )
-                            .onChange(of: extractFaces) { _, on in
-                                appState.backgroundImageRecognition.setExtractFaces(on)
-                            }
-                            if !faceIndexingAvailable {
-                                HStack(spacing: 0) {
-                                    Text("Face Recognition libraries are not installed. ")
-                                    Button("download") {
-                                        downloadFaceModels()
-                                    }
-                                    .buttonStyle(.plain)
-                                    .underline()
-                                    .foregroundStyle(Color.accentColor)
-                                    .font(.callout)
+                            VStack(alignment: .leading, spacing: 0) {
+                                SettingsPreferenceToggleRow(
+                                    title: "Gather face data while idle",
+                                    subtitle: "While idle, extract and cache face encodings for favorites, recent folders, and the current directory.",
+                                    isOn: $extractFaces
+                                )
+                                .disabled(!faceIndexingAvailable)
+                                .help(
+                                    faceIndexingAvailable
+                                        ? "Pre-compute face encodings for known-person search. Runs one idle task at a time with thumbnails and CLIP/CNN."
+                                        : "Install face recognition models (Settings → Face Recognition) to enable idle face collection."
+                                )
+                                .onChange(of: extractFaces) { _, on in
+                                    appState.backgroundImageRecognition.setExtractFaces(on)
                                 }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4)
+                                if !faceIndexingAvailable {
+                                    HStack(spacing: 0) {
+                                        Text("Face Recognition libraries are not installed. ")
+                                        Button("download") {
+                                            downloadFaceModels()
+                                        }
+                                        .buttonStyle(.plain)
+                                        .underline()
+                                        .foregroundStyle(Color.accentColor)
+                                        .font(.callout)
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.leading, 20)
+                                    .padding(.trailing, 20)
+                                    .padding(.top, -4)
+                                    .padding(.bottom, 10)
+                                }
                             }
                         }
                     }
+                    Text(backgroundProcessingStatusBarNote)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(SettingsDialogChrome.groupBoxTitle)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(footerNote)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -170,6 +179,10 @@ struct CacheSettingsTab: View {
         appState.backgroundImageRecognition.applyEnabledFromSettings()
     }
 
+    private var backgroundProcessingStatusBarNote: String {
+        "Click the right side of the status bar to enable or disable background metadata extraction."
+    }
+
     private var footerNote: String {
         "Enabled idle tasks run one at a time (thumbnails, CLIP, CNN, or faces). May use battery."
     }
@@ -213,13 +226,17 @@ struct CacheSettingsTab: View {
 
     private func clearThumbnails() {
         guard confirm("Clear Thumbnail Cache", "This will clear only the thumbnail cache.") else { return }
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
-        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
-        let removed = CacheManagementService.clearThumbnailCache(paths: appState.config.profilePaths)
-        appState.refreshThumbnailsAfterDiskCacheMutation()
-        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
-        statusMessage = "Removed \(removed) cached thumbnails."
-        refreshTotals()
+        Task { @MainActor in
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+            defer {
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            }
+            let removed = CacheManagementService.clearThumbnailCache(paths: appState.config.profilePaths)
+            appState.refreshThumbnailsAfterDiskCacheMutation()
+            statusMessage = "Removed \(removed) cached thumbnails."
+            refreshTotals()
+        }
     }
 
     private func clearFaceCache() {
@@ -227,12 +244,16 @@ struct CacheSettingsTab: View {
             "Clear Face Cache",
             "Clear cached face encodings (for Search for Known Person) and face sample thumbnails (Settings → Face Recognition tab)."
         ) else { return }
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
-        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
-        appState.faceCache.clearAll()
-        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
-        statusMessage = "Cleared face cache and sample thumbnails."
-        refreshTotals()
+        Task { @MainActor in
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+            defer {
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            }
+            appState.faceCache.clearAll()
+            statusMessage = "Cleared face cache and sample thumbnails."
+            refreshTotals()
+        }
     }
 
     private func downloadFaceModels() {
@@ -258,20 +279,24 @@ struct CacheSettingsTab: View {
             "Clear Image Recognition Cache",
             "This will clear all cached CNN and CLIP feature data. Downloaded search models are not removed. Features will be recalculated as needed, which may temporarily slow similarity searches."
         ) else { return }
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
-        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
-        do {
-            let removed = try CacheManagementService.clearImageRecognitionCache(
-                paths: appState.config.profilePaths,
-                includeDownloadedModels: false
-            )
-            appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
-            appState.backgroundImageRecognition.noteIdleScanScopeChanged()
-            reloadIndexingAvailability()
-            statusMessage = "Cleared image recognition cache (\(removed) entries)."
-            refreshTotals()
-        } catch {
-            statusMessage = error.localizedDescription
+        Task { @MainActor in
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+            defer {
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            }
+            do {
+                let removed = try CacheManagementService.clearImageRecognitionCache(
+                    paths: appState.config.profilePaths,
+                    includeDownloadedModels: false
+                )
+                appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
+                reloadIndexingAvailability()
+                statusMessage = "Cleared image recognition cache (\(removed) entries)."
+                refreshTotals()
+            } catch {
+                statusMessage = error.localizedDescription
+            }
         }
     }
 
@@ -279,17 +304,17 @@ struct CacheSettingsTab: View {
         guard !ScrubSession.isRunning else { return }
         ScrubSession.isRunning = true
         isScrubbing = true
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
 
         let progress = ProgressPanelController(
             title: "Scrubbing",
-            labelText: "Scrubbing caches…",
+            labelText: "Stopping background extracts…",
             maximum: 100,
             showsTimeRemainingEstimate: false
         )
         progress.show()
 
         Task { @MainActor in
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
             defer {
                 progress.close()
                 ScrubSession.isRunning = false
@@ -345,15 +370,19 @@ struct CacheSettingsTab: View {
             "Clear All Caches",
             "This will clear thumbnail, metadata, and image recognition feature caches. Downloaded search models are not removed. Caches will rebuild as needed, which may temporarily slow performance."
         ) else { return }
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
-        defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
-        let removed = CacheManagementService.clearAllCaches(paths: appState.config.profilePaths)
-        appState.refreshThumbnailsAfterDiskCacheMutation()
-        appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
-        appState.backgroundImageRecognition.noteIdleScanScopeChanged()
-        reloadIndexingAvailability()
-        statusMessage = "Cleared \(removed) cache entries."
-        refreshTotals()
+        Task { @MainActor in
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+            defer {
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            }
+            let removed = CacheManagementService.clearAllCaches(paths: appState.config.profilePaths)
+            appState.refreshThumbnailsAfterDiskCacheMutation()
+            appState.imageRecognition.discardInMemoryFeatureCaches(config: appState.config)
+            reloadIndexingAvailability()
+            statusMessage = "Cleared \(removed) cache entries."
+            refreshTotals()
+        }
     }
 
     private func rescanPreferenceStrings() {

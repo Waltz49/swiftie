@@ -412,7 +412,11 @@ final class RenamePrefixService {
         let prepTotal = 100
         let progress = ProgressPanelController(title: "Rename Files", labelText: "Preparing rename...", maximum: prepTotal)
         progress.show()
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        // Background extract must fully stop before any path changes; idle scan lists are
+        // cleared on exit so later extracts rescan live filenames (never stale stored names).
+        progress.updateStatus(label: "Stopping background extracts...")
+        await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+        progress.updateStatus(label: "Preparing rename...")
         defer {
             appState.backgroundImageRecognition.noteIdleScanScopeChanged()
             appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()

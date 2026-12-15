@@ -56,7 +56,7 @@ enum CachePrepopulatorService {
             throttleProgressUpdates: false
         )
         panel.show()
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
         defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         let progressStartedAt = Date()
 

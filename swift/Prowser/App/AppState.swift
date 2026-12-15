@@ -398,6 +398,9 @@ final class AppState {
         imageGen.suspendBackgroundIdleProcessing = { [weak self] in
             self?.backgroundImageRecognition.suspendBackgroundIdleProcessing()
         }
+        imageGen.waitUntilBackgroundIdleStopped = { [weak self] in
+            await self?.backgroundImageRecognition.waitForInFlightBatchToFinish()
+        }
         imageGen.resumeBackgroundIdleProcessing = { [weak self] in
             self?.backgroundImageRecognition.resumeBackgroundIdleProcessing()
         }

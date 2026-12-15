@@ -115,6 +115,8 @@ final class ImageGenController {
     var onDeferredQuitComplete: (() -> Void)?
 
     var suspendBackgroundIdleProcessing: (() -> Void)?
+    /// Optional: await in-flight idle batch stop after suspend (wired from AppState).
+    var waitUntilBackgroundIdleStopped: (() async -> Void)?
     var resumeBackgroundIdleProcessing: (() -> Void)?
     private var backgroundIdleSuspendedForGeneration = false
 
@@ -124,6 +126,12 @@ final class ImageGenController {
             if !backgroundIdleSuspendedForGeneration {
                 backgroundIdleSuspendedForGeneration = true
                 suspendBackgroundIdleProcessing?()
+                // Drain any in-flight idle extract so it cannot overwrite thumbs/features
+                // while generation outputs refresh caches.
+                let wait = waitUntilBackgroundIdleStopped
+                Task { @MainActor in
+                    await wait?()
+                }
             }
         } else if backgroundIdleSuspendedForGeneration {
             backgroundIdleSuspendedForGeneration = false

@@ -189,7 +189,7 @@ enum SimilarImageFilesService {
         noGroups: NoGroupsMessage,
         focusFirstResult: Bool = false
     ) async {
-        appState.backgroundImageRecognition.suspendBackgroundIdleProcessing()
+        await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
         defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
         let (pairs, cancelled) = await SimilarImageUIRunner.run(paths: paths)
         if cancelled {

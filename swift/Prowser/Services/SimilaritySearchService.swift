@@ -64,7 +64,7 @@ enum SimilaritySearchService {
             extra: scopeExtra
         )
 
-        appState.backgroundImageRecognition.suspendForForegroundSearch()
+        await appState.backgroundImageRecognition.suspendForForegroundSearch()
         defer { appState.backgroundImageRecognition.resumeAfterForegroundSearch() }
         appState.refreshImageRecognitionForCurrentSettings()
 

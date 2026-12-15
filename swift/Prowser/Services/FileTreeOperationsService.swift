@@ -115,6 +115,12 @@ final class FileTreeOperationsService {
             filterPattern: "*"
         )
         Task { @MainActor in
+            // Stop idle extract fully before deleting disk cache; then force a fresh path/data scan.
+            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+            defer {
+                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
+                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            }
             await appState.thumbnailCache.resetAfterDiskCacheMutation()
             let removed = await appState.thumbnailCache.removeDiskThumbnails(for: images)
             if !images.isEmpty {
@@ -123,8 +129,6 @@ final class FileTreeOperationsService {
                     paths: images,
                     diskAlreadyRemoved: true
                 )
-            } else {
-                appState.backgroundImageRecognition.noteThumbnailDiskCacheInvalidated()
             }
             appState.status.show(
                 "Cleared cache for \(removed) thumbnail\(removed == 1 ? "" : "s") in \((directory as NSString).lastPathComponent)"

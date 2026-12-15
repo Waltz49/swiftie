@@ -647,8 +647,11 @@ enum DirectoryRefreshService {
         let cache = appState.thumbnailCache
         let pathsCopy = paths
         let skipDiskRemoval = diskAlreadyRemoved
-        Task {
+        Task { @MainActor in
             if !skipDiskRemoval {
+                // Stop idle thumb gather before deleting disk keys so it cannot rewrite them mid-clear.
+                await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
+                defer { appState.backgroundImageRecognition.resumeBackgroundIdleProcessing() }
                 _ = await cache.removeDiskThumbnails(for: pathsCopy)
             } else {
                 await cache.invalidateMemory(for: pathsCopy)
