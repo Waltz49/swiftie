@@ -74,7 +74,7 @@ struct CacheSettingsTab: View {
                         .disabled(!indexingAvailable)
                         .help(
                             indexingAvailable
-                                ? "Pre-compute CLIP and CNN features for similarity and text search. Runs one idle task at a time with thumbnails and face data."
+                                ? "Pre-compute CLIP and CNN features for similarity and text search. Idle thumbnail gathering finishes first; then CLIP/CNN and face run one batch at a time."
                                 : "Install search models (⌘K / ⌘F or Settings → Models for Search) to enable idle CLIP/CNN collection."
                         )
                         .onChange(of: backgroundEnabled) { _, on in
@@ -90,7 +90,7 @@ struct CacheSettingsTab: View {
                                 .disabled(!faceIndexingAvailable)
                                 .help(
                                     faceIndexingAvailable
-                                        ? "Pre-compute face encodings for known-person search. Runs one idle task at a time with thumbnails and CLIP/CNN."
+                                        ? "Pre-compute face encodings for known-person search. Idle thumbnail gathering finishes first; then face and CLIP/CNN run one batch at a time."
                                         : "Install face recognition models (Settings → Face Recognition) to enable idle face collection."
                                 )
                                 .onChange(of: extractFaces) { _, on in
@@ -180,7 +180,7 @@ struct CacheSettingsTab: View {
     }
 
     private var footerNote: String {
-        "Enabled idle tasks run one at a time (thumbnails, CLIP, CNN, or faces). May use battery."
+        "Idle thumbnail gathering finishes first; then CLIP, CNN, and faces run one batch at a time. May use battery."
     }
 
     private var totalsLabel: String {

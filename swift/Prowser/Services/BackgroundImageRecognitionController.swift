@@ -173,14 +173,19 @@ final class BackgroundImageRecognitionController {
         return FaceRecognitionCapabilities.faceFeaturesAvailable(profile: appState.config.profilePaths)
     }
 
-    private func enabledWorkKinds(appState: AppState) -> [BackgroundWorkKind] {
+    /// Thumbnails first until the idle scan scope is fully warm; then round-robin CLIP/CNN/face.
+    private func scheduledWorkKinds(appState: AppState) -> [BackgroundWorkKind] {
+        if gatherThumbnailsActive(appState: appState), !thumbnailDirectoryFullyWarm {
+            return [.thumbnail]
+        }
         var kinds: [BackgroundWorkKind] = []
-        if gatherThumbnailsActive(appState: appState) { kinds.append(.thumbnail) }
         if clipIndexingActive(appState: appState) {
             kinds.append(.clip)
             kinds.append(.cnn)
         }
-        if faceIndexingActive(appState: appState) { kinds.append(.face) }
+        if faceIndexingActive(appState: appState) {
+            kinds.append(.face)
+        }
         return kinds
     }
 
@@ -395,7 +400,7 @@ final class BackgroundImageRecognitionController {
             return
         }
 
-        let kinds = enabledWorkKinds(appState: appState)
+        let kinds = scheduledWorkKinds(appState: appState)
         guard !kinds.isEmpty else { return }
 
         let generation = batchGeneration
@@ -407,7 +412,8 @@ final class BackgroundImageRecognitionController {
                 guard let batch = await collectThumbnailBatch(appState: appState, directories: directories) else {
                     continue
                 }
-                workKindRotation = (workKindRotation + offset + 1) % kinds.count
+                // Stay on thumbnails until the scope is fully warm (do not advance into extracts).
+                workKindRotation = 0
                 let logKind = kind.logKind
                 batchTask = Task { @MainActor [weak self] in
                     await self?.runThumbnailBatch(
@@ -704,7 +710,12 @@ final class BackgroundImageRecognitionController {
         let batchSize = idleBackgroundBatchSize()
         let thumbSize = Self.backgroundGatherThumbnailSize
         let allPaths = await cachedIdleScanPaths(appState: appState, directories: directories)
-        guard !allPaths.isEmpty else { return nil }
+        guard !allPaths.isEmpty else {
+            // No images in scope — allow CLIP/CNN/face to proceed.
+            thumbnailDirectoryFullyWarm = true
+            thumbnailPathsExaminedSinceFind = 0
+            return nil
+        }
         let diskIndex = await appState.thumbnailCache.diskThumbnailIndex()
 
         var collected: [String] = []
