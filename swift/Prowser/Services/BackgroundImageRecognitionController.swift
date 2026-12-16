@@ -64,6 +64,11 @@ final class BackgroundImageRecognitionController {
     private var pendingFaceBatchStartOffset = 0
     private var pendingFaceBatchPathCount = 0
 
+    /// Wall time of the last idle batch that wrote new cache entries (any kind).
+    private var lastSuccessfulBackgroundExtractAt: Date?
+    /// One-shot: auto scrub runs at most once after each successful extract until another extract lands.
+    private var autoScrubDoneSinceLastExtract = false
+
     func bind(_ appState: AppState) {
         self.appState = appState
         FaceGatheringCoordinator.backgroundIdleController = self
@@ -457,6 +462,34 @@ final class BackgroundImageRecognitionController {
             directories: directories,
             reason: skipDetail.summary,
             imagePaths: skipDetail.imagePaths
+        )
+        await maybeRunAutoScrubIfNeeded(appState: appState)
+    }
+
+    /// After a successful idle extract, once there is nothing left to extract and the user has been
+    /// idle for `backgroundIdleAutoScrubSeconds`, run a one-shot cache scrub (modal, no cancel).
+    private func maybeRunAutoScrubIfNeeded(appState: AppState) async {
+        guard !autoScrubDoneSinceLastExtract else { return }
+        guard let lastExtract = lastSuccessfulBackgroundExtractAt else { return }
+        guard Date().timeIntervalSince(lastExtract) >= TimingConstants.backgroundIdleAutoScrubSeconds else {
+            return
+        }
+        guard isIdle() else { return }
+        guard backgroundIdleSuspendDepth == 0 else { return }
+        guard batchTask == nil, !isProcessing else { return }
+        guard !CacheScrubRunner.isRunning else { return }
+        // Nothing left for enabled idle kinds (same condition as the 120s warm backoff).
+        guard shouldBackoffIdleScheduler() else { return }
+
+        BackgroundIdleProcessingLog.logEvent(
+            logFileURL: appState.sessionViewLogURL,
+            "Background - Auto scrub starting (idle, nothing left to extract, \(Int(TimingConstants.backgroundIdleAutoScrubSeconds / 60)) min since last extract)"
+        )
+        guard let result = await CacheScrubRunner.run(appState: appState) else { return }
+        autoScrubDoneSinceLastExtract = true
+        BackgroundIdleProcessingLog.logEvent(
+            logFileURL: appState.sessionViewLogURL,
+            "Background - Auto scrub finished — \(result.statusMessage)"
         )
     }
 
@@ -875,6 +908,10 @@ final class BackgroundImageRecognitionController {
             newCount: newCount,
             batchSize: batchSize
         )
+        if newCount > 0 {
+            lastSuccessfulBackgroundExtractAt = Date()
+            autoScrubDoneSinceLastExtract = false
+        }
         if generation == batchGeneration {
             setProcessing(false)
         }

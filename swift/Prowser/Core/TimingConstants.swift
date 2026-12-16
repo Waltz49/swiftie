@@ -29,6 +29,8 @@ enum TimingConstants {
     static let backgroundClipExtendedIdleBatchSize = 150
     /// Idle gather scans each listed folder plus immediate subfolders (e.g. `/Volumes/MiscFS` → `bg/`).
     static let backgroundIdleScanSubfolderDepth = 1
+    /// After the last successful idle extract, wait this long (with user idle and nothing left to extract) before one auto scrub.
+    static let backgroundIdleAutoScrubSeconds: TimeInterval = 15 * 60
     /// Browse/slideshow shell: hide pointer after idle (Python `CursorManager` default 2000 ms).
     static let browseCursorHideDelaySeconds: TimeInterval = 2.0
 }

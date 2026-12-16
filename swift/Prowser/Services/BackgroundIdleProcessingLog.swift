@@ -20,8 +20,8 @@ enum BackgroundIdleProcessingLog {
         newCount: Int,
         batchSize: Int? = nil
     ) {
-        let detail = kind.finishDetail(newCount: newCount, batchSize: batchSize)
-        append(logFileURL: logFileURL, "Background - Finish - \(kind.logLabel), \(detail)")
+        // let detail = kind.finishDetail(newCount: newCount, batchSize: batchSize)
+        // append(logFileURL: logFileURL, "Background - Finish - \(kind.logLabel), \(detail)")
     }
 
     static func logEvent(logFileURL: URL, _ message: String) {

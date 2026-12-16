@@ -2,12 +2,6 @@ import SwiftUI
 
 @MainActor
 struct CacheSettingsTab: View {
-    /// Survives SwiftUI view recreation; `@State` alone can miss rapid re-clicks / appear to queue.
-    @MainActor
-    private enum ScrubSession {
-        static var isRunning = false
-    }
-
     @Environment(AppState.self) private var appState
     @State private var totals = CacheManagementService.CacheTotals(
         thumbnails: 0,
@@ -47,7 +41,9 @@ struct CacheSettingsTab: View {
                         if FaceRecognitionCapabilities.facesUIEnabled(launchOptions: appState.launchOptions) {
                             cacheButton("Clear Face") { clearFaceCache() }
                         }
-                        cacheButton("Scrub", disabled: isScrubbing) { scrubCaches() }
+                        cacheButton("Scrub", disabled: isScrubbing || CacheScrubRunner.isRunning) {
+                            scrubCaches()
+                        }
                     }
                     Button("Clear All") { clearAll() }
                         .buttonStyle(.bordered)
@@ -301,67 +297,14 @@ struct CacheSettingsTab: View {
     }
 
     private func scrubCaches() {
-        guard !ScrubSession.isRunning else { return }
-        ScrubSession.isRunning = true
+        guard !CacheScrubRunner.isRunning else { return }
         isScrubbing = true
-
-        let progress = ProgressPanelController(
-            title: "Scrubbing",
-            labelText: "Stopping background extracts…",
-            maximum: 100,
-            showsTimeRemainingEstimate: false
-        )
-        progress.show()
-
         Task { @MainActor in
-            await appState.backgroundImageRecognition.suspendAndWaitUntilBackgroundIdleStopped()
-            defer {
-                progress.close()
-                ScrubSession.isRunning = false
-                isScrubbing = false
-                appState.backgroundImageRecognition.noteIdleScanScopeChanged()
-                appState.backgroundImageRecognition.resumeBackgroundIdleProcessing()
+            defer { isScrubbing = false }
+            if let result = await CacheScrubRunner.run(appState: appState) {
+                statusMessage = result.statusMessage
+                refreshTotals()
             }
-
-            progress.update(value: 5, label: "Preparing…")
-            progress.refresh()
-
-            let paths = Array(
-                Set(appState.metadataCache.allCachedPaths() + appState.fileData.displayedImages)
-            )
-            var cacheKeyForPath: [String: String] = [:]
-            let pathCount = max(1, paths.count)
-            for (index, path) in paths.enumerated() {
-                cacheKeyForPath[path] = await appState.thumbnailCache.cacheKey(for: path)
-                let value = 5 + Int(45.0 * Double(index + 1) / Double(pathCount))
-                progress.update(
-                    value: value,
-                    label: "Preparing thumbnail keys… (\(index + 1)/\(paths.count))"
-                )
-            }
-
-            progress.update(value: 55, label: "Scrubbing thumbnail and image recognition caches…")
-            progress.refresh()
-
-            let targetSize = CacheManagementService.scrubTargetThumbnailPixelSize(config: appState.config)
-            let result = CacheManagementService.scrubCaches(
-                paths: appState.config.profilePaths,
-                cacheKeyForPath: cacheKeyForPath,
-                targetThumbnailPixelSize: targetSize
-            )
-
-            progress.update(value: 95, label: "Updating cache information…")
-            progress.refresh()
-
-            if result.thumbnailsRemoved > 0 {
-                appState.refreshThumbnailsAfterDiskCacheMutation()
-            }
-            let reclaimed = ByteCountFormatter.string(fromByteCount: result.bytesReclaimed, countStyle: .file)
-            statusMessage = "Scrubbed \(result.thumbnailsRemoved) thumbnails, \(result.imageRecognitionRemoved) image-rec entries. Reclaimed \(reclaimed)."
-            refreshTotals()
-
-            progress.update(value: 100, label: "Scrubbing complete.")
-            progress.refresh()
         }
     }
 
