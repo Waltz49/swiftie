@@ -2232,12 +2232,12 @@ final class ImageGenController {
                ImageGenPipelineModes.mode(pipelineID: plugin.pipelineID)?.supportsProgressiveImages == true {
                 payload["show_progressive_images"] = showProgressiveImages
             }
-            // Python ``_launch_generation_job``: pop pad temps / canonical originals from the payload,
-            // stamp canonical sources back into the job values, then freeze the copy-cycle EXIF snapshot.
+            // Python ``_launch_generation_job``: pop pad temps from the payload; keep canonical originals
+            // on the worker payload so progressive EXIF can resolve References (Swift copy-cycle EXIF snapshot).
             if let padTemps = payload.removeValue(forKey: "_aspect_pad_temp_paths") as? [String], !padTemps.isEmpty {
                 aspectPadTempPaths.append(contentsOf: padTemps)
             }
-            let canonicalFromPayload = payload.removeValue(forKey: "_canonical_source_image_paths") as? [String]
+            let canonicalFromPayload = payload["_canonical_source_image_paths"] as? [String]
             var cycleValues = generationValues
             if let canonical = canonicalFromPayload?.filter({ FileManager.default.isReadableFile(atPath: $0) }),
                !canonical.isEmpty {

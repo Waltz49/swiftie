@@ -153,6 +153,71 @@ final class ExifProgressivePreviewTests: XCTestCase {
     }
 
     @MainActor
+    func testProgressiveExifIncludesReferencesLikeFinalOutput() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("progressive-exif-refs-\(UUID().uuidString)").path
+        let refDir = fm.temporaryDirectory.appendingPathComponent("progressive-exif-refsrc-\(UUID().uuidString)").path
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: refDir, withIntermediateDirectories: true)
+        defer {
+            try? fm.removeItem(atPath: dir)
+            try? fm.removeItem(atPath: refDir)
+        }
+
+        let refPath = (refDir as NSString).appendingPathComponent("library-source.png")
+        try writeMinimalPNG(at: refPath)
+
+        let output = (dir as NSString).appendingPathComponent("imagegen-edit.png")
+        try writeMinimalPNG(at: output)
+
+        let values: [String: Any] = [
+            "prompt": "edit prompt",
+            "seed": 42,
+            "steps": 8,
+            "hf_model_id": LoRAHFModelIDs.flux2Klein9BKV,
+            "_canonical_source_image_paths": [refPath],
+            "source_image_path": refPath,
+            "source_image_paths": [refPath],
+        ]
+
+        let wrote = try await ImageGenGenerationExifService.makeReadableUserCommentBeforeBrowse(
+            pluginID: "flux_klein_9b_kv_edit",
+            outputPath: output,
+            values: values,
+            elapsedSeconds: 12,
+            completedStep: 3,
+            totalSteps: 8,
+            fallbackSourcePaths: [],
+            tempRoot: dir
+        )
+        XCTAssertTrue(wrote)
+
+        let progressiveComment = ExifService.userComment(path: output) ?? ""
+        XCTAssertTrue(progressiveComment.contains("References:"))
+        XCTAssertTrue(progressiveComment.contains("library-source.png"))
+
+        let finalBody = ImageGenGenerationExifService.formatGenerationExifComment(
+            pluginID: "flux_klein_9b_kv_edit",
+            values: values,
+            workerResult: ["seed": 42],
+            elapsedSeconds: 12
+        )
+        let finalComment = ImageGenGenerationExifService.injectReferences(
+            baseComment: finalBody,
+            pluginID: "flux_klein_9b_kv_edit",
+            values: values,
+            outputPath: output,
+            fallbackSourcePaths: [],
+            tempRoot: dir
+        )
+        XCTAssertTrue(finalComment.contains("References:"))
+        XCTAssertEqual(
+            progressiveComment.components(separatedBy: "\n\nPrompt:").first,
+            finalComment.components(separatedBy: "\n\nPrompt:").first
+        )
+    }
+
+    @MainActor
     func testProgressiveExifPreservesSeedAfterFormattedRewrite() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("progressive-exif-seed-\(UUID().uuidString)").path

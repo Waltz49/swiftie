@@ -23,9 +23,13 @@ def stamp_progressive_preview_exif(
         from imagegen_plugins.image_gen_naming import (
             make_readable_user_comment_before_browse,
             menu_label_for_hf_model_id,
+            reference_entries_for_source_paths,
+            source_paths_for_generation_exif,
         )
 
         model_name = menu_label_for_hf_model_id(hf_model_id, payload)
+        source_paths = source_paths_for_generation_exif(payload)
+        ref_entries = reference_entries_for_source_paths(source_paths, image_path)
         make_readable_user_comment_before_browse(
             image_path,
             model_name=model_name,
@@ -34,6 +38,8 @@ def stamp_progressive_preview_exif(
             completed_step=completed_step,
             total_steps=total_steps,
             seed=seed,
+            reference_entries=ref_entries or None,
+            allow_cross_directory_references=True,
             force_refresh=True,
         )
     except Exception as exc:
@@ -41,4 +47,3 @@ def stamp_progressive_preview_exif(
             f"[diffusers_progressive_exif] failed step {completed_step}/{total_steps}: {exc}",
             file=sys.stderr,
         )
-
