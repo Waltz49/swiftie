@@ -1,5 +1,4 @@
-# Prowser (Swift)
-
+# Prowser 0.9.44
 **Prowser** is a native macOS image browser for Apple Silicon. The UI is **Swift**, **AppKit**, and **SwiftUI**. Browsing, thumbnails, EXIF, themes, slideshows, Core ML–based search, and face recognition (native **dlib** bridge) run in-process. Optional local **Image** menu generation uses Swift for jobs and settings and short-lived **Python** subprocess workers (bundled under `ImageGenPython/`) when you configure a profile venv and backends such as MFLUX.
 
 Install the latest DMG from [waltzremote.com](https://waltzremote.com/).

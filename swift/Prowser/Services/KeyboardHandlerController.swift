@@ -366,14 +366,15 @@ final class KeyboardHandlerController {
            event.charactersIgnoringModifiers?.lowercased() == "l" {
             switch appState.fileData.currentViewMode {
             case .thumbnail, .browse:
+                guard appState.config.bool(forKey: "allow_thumbnail_locking", default: false) else {
+                    break
+                }
                 if hasShift {
                     appState.fileOperations.unlockSelectedFiles()
-                    return true
-                }
-                if appState.config.bool(forKey: "allow_thumbnail_locking", default: false) {
+                } else {
                     appState.fileOperations.lockSelectedFiles()
-                    return true
                 }
+                return true
             default:
                 break
             }

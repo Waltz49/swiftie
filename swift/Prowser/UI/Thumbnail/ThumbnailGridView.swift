@@ -112,6 +112,7 @@ struct ThumbnailGridView: NSViewRepresentable {
         _ = appState.config.double(forKey: "thumbnail_cell_size", default: ThumbnailLayout.defaultCellSize)
         _ = appState.config.bool(forKey: "manual_thumbnail_size", default: false)
         _ = appState.theme.colors
+        _ = appState.thumbnailLockPaintRevision
         context.coordinator.syncFromAppStateIfNeeded()
     }
 
@@ -355,7 +356,6 @@ struct ThumbnailGridView: NSViewRepresentable {
                 gridView.clearThumbnails()
                 lastSyncedDirectory = directory
                 lastSyncedIndex = -1
-                gridView.noteLockedFilenamesCacheInvalidated()
             }
             gridView.performCoalescedLayoutUpdates {
                 gridView.currentDirectory = directory

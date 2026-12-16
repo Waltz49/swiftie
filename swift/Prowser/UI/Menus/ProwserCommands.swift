@@ -1182,6 +1182,10 @@ struct ProwserToolsCommands: Commands {
                         Task { @MainActor in appState.openExifAPIStructureDebug() }
                     }
 
+                    Button("Recover Utility") {
+                        Task { @MainActor in appState.openExifCommentRecoverUtility() }
+                    }
+
                     Divider()
 
                     if BundleCapabilities.imageGenUIEnabled {

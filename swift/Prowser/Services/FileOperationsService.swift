@@ -1190,9 +1190,7 @@ final class FileOperationsService {
 
     private func setLockState(locked: Bool, paths: [String]? = nil) {
         guard let appState else { return }
-        if locked {
-            guard appState.config.bool(forKey: "allow_thumbnail_locking", default: false) else { return }
-        }
+        guard appState.config.bool(forKey: "allow_thumbnail_locking", default: false) else { return }
 
         if appState.fileData.currentViewMode == .thumbnail, appState.specificFilesActive {
             return
@@ -1203,7 +1201,11 @@ final class FileOperationsService {
             appState.status.show("No files selected")
             return
         }
-        let directories = Set(selected.map { ($0 as NSString).deletingLastPathComponent })
+        var directories = Set<String>()
+        for path in selected {
+            guard let parent = FileDataModel.parentDirectory(of: path) else { continue }
+            directories.insert(parent)
+        }
         guard directories.count == 1, let directory = directories.first else {
             showAlert("Lock Files", "Select files from a single directory to lock or unlock.")
             return

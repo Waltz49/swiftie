@@ -49,6 +49,7 @@ enum DialogGeometryKey {
     /// View log (``ViewLogDialogController``).
     static let viewPrintLog = "view_print_log_dialog_geometry"
     static let exifAPIStructure = "exif_api_structure_dialog_geometry"
+    static let exifCommentRecoverUtility = "exif_comment_recover_utility_dialog_geometry"
     static let imageGenCreateSheet = "imagegen_create_sheet_geometry"
     static let moveToDirectory = "move_to_directory_dialog_geometry"
 
@@ -92,6 +93,7 @@ enum DialogGeometryKey {
         loraFind,
         viewPrintLog,
         exifAPIStructure,
+        exifCommentRecoverUtility,
         imageGenCreateSheet,
         moveToDirectory,
     ]

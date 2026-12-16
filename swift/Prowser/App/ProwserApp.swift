@@ -149,9 +149,12 @@ final class DirectoryLoadCoordinator {
 
     /// Port of Python `load_file_with_directory_thumbnails`: open the file in browse and
     /// populate `displayedImages` from its parent directory so exiting browse shows the full dir.
+    /// - Parameter scanFilterPattern: optional scan glob override (e.g. `"*"` to ignore the
+    ///   active filter — used for chat session copies with message-id prefixes).
     func loadFileWithDirectoryThumbnails(
         _ targetFile: String,
-        inheritSortFromDirectoryStack: Bool = false
+        inheritSortFromDirectoryStack: Bool = false,
+        scanFilterPattern: String? = nil
     ) {
         guard FileManager.default.fileExists(atPath: targetFile) else { return }
 
@@ -198,7 +201,12 @@ final class DirectoryLoadCoordinator {
         appState.fileData.setCurrentIndex(0)
 
         let directory = URL(fileURLWithPath: targetFile).deletingLastPathComponent().path
-        loadDirectory(directory, saveHistory: false, pinnedImagePath: normalizedTarget)
+        loadDirectory(
+            directory,
+            saveHistory: false,
+            pinnedImagePath: normalizedTarget,
+            scanFilterPattern: scanFilterPattern
+        )
 
         appState.fileData.setViewMode(.browse)
         appState.clearBrowseReturnState()

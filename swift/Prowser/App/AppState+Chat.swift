@@ -25,25 +25,20 @@ extension AppState {
         guard let paths = note.userInfo?["paths"] as? [String], !paths.isEmpty else { return }
         let readable = paths.filter { FileManager.default.isReadableFile(atPath: $0) }
         guard !readable.isEmpty else { return }
+        // Match Python ``open_chat_image_paths``: one file → browse with directory pin;
+        // multiple → specific-files thumbnail level. Do not use unpinned ``loadDirectory`` —
+        // an empty/filtered scan clears ``currentImagePath`` after browse briefly shows the image.
         if readable.count == 1 {
-            let path = readable[0]
-            let dir = URL(fileURLWithPath: path).deletingLastPathComponent().path
-            loadDirectory(dir, saveHistory: true)
-            fileData.setCurrentImagePath(path)
-            fileData.setViewMode(.browse)
+            // Chat copies use message-id prefixes; ignore unrelated global filters (Python skip_filter_pattern).
+            directoryLoader.loadFileWithDirectoryThumbnails(readable[0], scanFilterPattern: "*")
             return
         }
-        setSpecificFilesActive(true)
-        fileData.setDisplayedImages(readable)
-        fileData.setCurrentImagePath(readable[0])
-        if let dir = note.userInfo?["directory"] as? String, !dir.isEmpty {
-            fileData.setCurrentDirectory(dir)
-        } else if let first = readable.first {
-            fileData.setCurrentDirectory(URL(fileURLWithPath: first).deletingLastPathComponent().path)
-        }
-        if let dir = fileData.currentDirectory {
-            eventBus.emit(.directoryLoaded, payload: .string(dir))
-        }
+        directoryLoader.applySpecificFilesLevel(
+            paths: readable,
+            focusPath: readable[0],
+            saveHistory: true,
+            statusMessage: "Showing \(readable.count) chat images"
+        )
     }
 
     func toggleChat() {

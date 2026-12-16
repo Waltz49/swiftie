@@ -114,8 +114,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
     }
 
     private var pathsOrderFingerprint: UInt64 = 0
-    private var cachedLockedFilenames: Set<String> = []
-    private var cachedLockedFilenamesDirectory: String?
     private var lastVisiblePathsForReprioritize: [String] = []
     private var layoutDefersBackgroundLoads = false
     private var layoutCoalescingDepth = 0
@@ -380,11 +378,6 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
         emptyStateStyle = ThumbnailEmptyStateStyle.from(theme: colors)
         overlayBoxColor = colors.thumbnailFilenameOverlay.nsColor
         needsDisplay = true
-    }
-
-    func noteLockedFilenamesCacheInvalidated() {
-        cachedLockedFilenamesDirectory = nil
-        cachedLockedFilenames = []
     }
 
     private var showsEmptyCanvas: Bool {
@@ -1042,15 +1035,10 @@ final class ThumbnailGridNSView: NSView, NSDraggingSource {
 
         let indicesToPaint = indicesIntersectingDocumentRect(dirtyRect)
         let thumbnailLockingEnabled = appState?.config.bool(forKey: "allow_thumbnail_locking", default: false) ?? false
+        // Use PrsortIO's mtime cache only — a directory-keyed paint cache went stale after lock/unlock.
         let lockedFilenames: Set<String> = {
             guard thumbnailLockingEnabled, let directory = currentDirectory else { return [] }
-            if cachedLockedFilenamesDirectory == directory {
-                return cachedLockedFilenames
-            }
-            let locked = PrsortIO.lockedFilenames(in: directory)
-            cachedLockedFilenamesDirectory = directory
-            cachedLockedFilenames = locked
-            return locked
+            return PrsortIO.lockedFilenames(in: directory)
         }()
         if let canvasLayoutResult {
             for separator in canvasLayoutResult.separators where separator.rect.intersects(dirtyRect) {

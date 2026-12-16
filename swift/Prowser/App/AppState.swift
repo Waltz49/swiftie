@@ -1212,7 +1212,7 @@ final class AppState {
     /// Repaint padlock overlays after lock/unlock without reloading the directory.
     func repaintThumbnailLockIndicators() {
         thumbnailLockPaintRevision += 1
-        thumbnailGridHost?.setNeedsDisplay(thumbnailGridHost?.bounds ?? .zero)
+        thumbnailGridHost?.needsDisplay = true
         browseImageHost?.needsDisplay = true
     }
 
@@ -1331,6 +1331,10 @@ final class AppState {
 
     func openExifAPIStructureDebug() {
         ExifAPIStructureDialogController.show(appState: self)
+    }
+
+    func openExifCommentRecoverUtility() {
+        ExifCommentRecoverUtilityController.show(appState: self)
     }
 
     func removeFacialRecognitionModels() {

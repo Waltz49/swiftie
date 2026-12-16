@@ -166,7 +166,10 @@ enum PrsortIO {
         displayedPaths: [String],
         lockedFilenames: Set<String>
     ) throws {
-        let dirPaths = displayedPaths.filter { ($0 as NSString).deletingLastPathComponent == directory }
+        let normalizedDirectory = URL(fileURLWithPath: directory).standardizedFileURL.path
+        let dirPaths = displayedPaths.filter {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path == normalizedDirectory
+        }
         let filenames = dirPaths.map { ($0 as NSString).lastPathComponent }
         let isReversed = readCustomSort(in: directory)?.isReversed ?? false
         if filenames.isEmpty, lockedFilenames.isEmpty { return }

@@ -332,19 +332,20 @@ struct SettingsPathTextField: View {
         .focused($isFocused)
         .onChange(of: isFocused) { wasFocused, nowFocused in
             if wasFocused, !nowFocused {
-                shortenOnBlur()
+                // Binding already has this field's text; liveEditedText would read the newly focused control.
+                applyPathNormalization(source: text)
             }
         }
-        .onSubmit { shortenOnBlur() }
+        .onSubmit { applyPathNormalization(source: text) }
         .onReceive(NotificationCenter.default.publisher(for: .prowserCommitSettingsPathFields)) { _ in
             guard isFocused else { return }
-            shortenOnBlur()
+            let source = SettingsPathValidation.liveEditedText(fallback: text)
+            applyPathNormalization(source: source)
         }
         .help(help ?? title)
     }
 
-    private func shortenOnBlur() {
-        let source = SettingsPathValidation.liveEditedText(fallback: text)
+    private func applyPathNormalization(source: String) {
         let normalized = if exitScriptCommand {
             SettingsPathValidation.normalizedExitScriptCommandDisplay(source)
         } else {
