@@ -16,7 +16,7 @@ enum AboutHTMLContent {
     li { margin: 0.2em 0; }
     p { margin: 0.4em 0; }
     a { color: __LINK_COLOR__; text-decoration: none; }
-    .note { color: __NOTE_COLOR__; font-size: 12px; font-style: italic; white-space: nowrap; margin-left: 4em; }
+    .note { color: __NOTE_COLOR__; font-size: 12px; font-style: italic; margin-left: 1.2em; }
     </style>
     </head>
     <body>
@@ -36,14 +36,46 @@ enum AboutHTMLContent {
     <ul>
     <li><b>Swift</b> / <b>SwiftUI</b> / <b>AppKit</b> — <a href="https://developer.apple.com/swift/">developer.apple.com/swift</a></li>
     <li><b>ImageIO</b> (thumbnails, EXIF, image decode) — <a href="https://developer.apple.com/documentation/imageio">developer.apple.com/documentation/imageio</a></li>
-    <li><b>Core Graphics</b> (resize, display) — <a href="https://developer.apple.com/documentation/coregraphics">developer.apple.com/documentation/coregraphics</a></li>
-    <li><b>libwebp</b> / <b>Swift-WebP</b> — <a href="https://developers.google.com/speed/webp">developers.google.com/speed/webp</a></li>
+    <li><b>Core Graphics</b> / <b>Core Image</b> (resize, filtering, display) — <a href="https://developer.apple.com/documentation/coregraphics">developer.apple.com/documentation/coregraphics</a></li>
+    <li><b>Accelerate</b> (vector math, similarity, dlib BLAS/LAPACK) — <a href="https://developer.apple.com/documentation/accelerate">developer.apple.com/documentation/accelerate</a></li>
+    <li><b>Vision</b> (on-device image feature prints) — <a href="https://developer.apple.com/documentation/vision">developer.apple.com/documentation/vision</a></li>
     <li><b>Core ML</b> (optional search model inference) — <a href="https://developer.apple.com/documentation/coreml">developer.apple.com/documentation/coreml</a></li>
+    <li><b>Photos</b> (Apple Photos library browsing) — <a href="https://developer.apple.com/documentation/photokit">developer.apple.com/documentation/photokit</a></li>
+    <li><b>AVFoundation</b> (speech synthesis) — <a href="https://developer.apple.com/documentation/avfoundation">developer.apple.com/documentation/avfoundation</a></li>
+    <li><b>WebKit</b> (in-app help, license, and credits views) — <a href="https://developer.apple.com/documentation/webkit">developer.apple.com/documentation/webkit</a></li>
+    <li><b>libwebp</b> (Google WebP codec, via <a href="https://github.com/SDWebImage/libwebp-Xcode">SDWebImage/libwebp-Xcode</a>) — <a href="https://developers.google.com/speed/webp">developers.google.com/speed/webp</a>
+    (<a href="https://github.com/SDWebImage/libwebp-Xcode/blob/master/LICENSE">BSD 3-Clause License</a>)</li>
+    <li><b>Swift-WebP</b> (Satoshi Namai) — <a href="https://github.com/ainame/Swift-WebP">GitHub: ainame/Swift-WebP</a>
+    (<a href="https://github.com/ainame/Swift-WebP/blob/main/LICENSE">MIT License</a>)</li>
     <li><b>dlib</b> (native face detection and embeddings, when linked) — <a href="https://github.com/davisking/dlib">GitHub: davisking/dlib</a>
     (<a href="https://github.com/davisking/dlib/blob/master/dlib/LICENSE.txt">Boost Software License 1.0</a>)</li>
     </ul>
+    <h2>Optional image generation (Python venv)</h2>
+    <p class="note">Installed separately into the profile venv (Settings → Image Generation) from <code>requirements-imagegen.txt</code>; not bundled inside the macOS app binary.</p>
+    <ul>
+    <li><b>Python</b> — <a href="https://www.python.org/">python.org</a></li>
+    <li><b>MFLUX</b> (Filip Strand; Apple Silicon diffusion inference) — <a href="https://github.com/mflux-community/mflux">GitHub: mflux-community/mflux</a> (MIT License), built on <b>MLX</b> — <a href="https://github.com/ml-explore/mlx">GitHub: ml-explore/mlx</a> (MIT License)</li>
+    <li><b>PyTorch</b> &amp; <b>torchvision</b> — <a href="https://pytorch.org/">pytorch.org</a> (<a href="https://github.com/pytorch/pytorch/blob/main/LICENSE">BSD-3-Clause / PyTorch License</a>; <a href="https://github.com/pytorch/vision/blob/main/LICENSE">torchvision BSD 3-Clause License</a>)</li>
+    <li><b>Hugging Face Diffusers</b> — <a href="https://github.com/huggingface/diffusers">GitHub: huggingface/diffusers</a> (Apache 2.0 License)</li>
+    <li><b>Hugging Face Transformers</b> — <a href="https://github.com/huggingface/transformers">GitHub: huggingface/transformers</a> (Apache 2.0 License)</li>
+    <li><b>Hugging Face Accelerate</b> — <a href="https://github.com/huggingface/accelerate">GitHub: huggingface/accelerate</a> (Apache 2.0 License)</li>
+    <li><b>Hugging Face PEFT</b> (LoRA adapters) — <a href="https://github.com/huggingface/peft">GitHub: huggingface/peft</a> (Apache 2.0 License)</li>
+    <li><b>Hugging Face Safetensors</b> — <a href="https://github.com/huggingface/safetensors">GitHub: huggingface/safetensors</a> (Apache 2.0 License)</li>
+    <li><b>Hugging Face Hub</b> — <a href="https://github.com/huggingface/huggingface_hub">GitHub: huggingface/huggingface_hub</a> (Apache 2.0 License)</li>
+    <li><b>SDNQ</b> (quantized diffusion pipelines) — <a href="https://github.com/Disty0/sdnq">GitHub: Disty0/sdnq</a> (GPL-3.0-only)</li>
+    <li><b>Pillow</b> (PIL) — <a href="https://python-pillow.org/">python-pillow.org</a> (MIT-CMU License)</li>
+    <li><b>piexif</b> — <a href="https://github.com/hMatoba/Piexif">GitHub: hMatoba/Piexif</a> (MIT License)</li>
+    <li><b>certifi</b> — <a href="https://github.com/certifi/python-certifi">GitHub: certifi/python-certifi</a> (MPL 2.0 License)</li>
+    </ul>
+    <h2>Optional external tools &amp; services</h2>
+    <ul>
+    <li><b>LM Studio</b> (optional local LLM server for captioning and chat) — <a href="https://lmstudio.ai/">lmstudio.ai</a></li>
+    <li><b>Hugging Face</b> (model and LoRA hosting) — <a href="https://huggingface.co/">huggingface.co</a></li>
+    <li><b>Civitai</b> (optional LoRA origin lookup and downloads) — <a href="https://civitai.com/">civitai.com</a></li>
+    </ul>
     <h2>Optional models (download)</h2>
-    <p class="note">ResNet and CLIP Core ML packages may download on first use (Settings → Models). dlib face weights may download on first use (Search for Known Person, cache faces, Settings → Face Recognition). License terms are in the License window.</p>
+    <p class="note">ResNet and CLIP Core ML packages may download on first use (Settings → Models for Search). dlib face weights may download on first use (Search for Known Person, cache faces, Settings → Face Recognition). License terms for search and face models are in the License window.</p>
+    <h3>Search models (Core ML)</h3>
     <ul>
     <li><a href="https://huggingface.co/openai/clip-vit-base-patch32">openai/clip-vit-base-patch32</a> / <a href="https://huggingface.co/openai/clip-vit-large-patch14">openai/clip-vit-large-patch14</a> (CLIP, <a href="https://github.com/openai/CLIP/blob/main/LICENSE">MIT License</a>)</li>
     <li>PyTorch torchvision ResNet-18/50/101 ImageNet weights (<a href="https://github.com/pytorch/vision/blob/main/LICENSE">BSD 3-Clause License</a>)</li>
@@ -54,6 +86,33 @@ enum AboutHTMLContent {
     <a href="https://github.com/ageitgey/face_recognition_models">face_recognition_models</a> distribution
     (<a href="https://github.com/ageitgey/face_recognition_models/blob/master/LICENSE">CC0 1.0</a>).
     Credit: Davis King (dlib) and Adam Geitgey (face_recognition ecosystem).</p>
+    <h3>Image generation models &amp; LoRAs (Hugging Face)</h3>
+    <p class="note">Downloaded separately via Image → Manage models… or Help → Downloading AI Models. Each repository is subject to its own license on Hugging Face (gated models require accepting terms before download).</p>
+    <ul>
+    <li><b>Black Forest Labs (FLUX)</b> —
+    <a href="https://huggingface.co/black-forest-labs/FLUX.1-schnell">FLUX.1-schnell</a>,
+    <a href="https://huggingface.co/black-forest-labs/FLUX.1-dev">FLUX.1-dev</a>,
+    <a href="https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev">FLUX.1-Fill-dev</a>,
+    <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2-klein-4B</a>,
+    <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-9B">FLUX.2-klein-9B</a>,
+    <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-kv">FLUX.2-klein-9b-kv</a></li>
+    <li><b>SceneWorks</b> — <a href="https://huggingface.co/SceneWorks/flux2-klein-9b-kv-mlx">SceneWorks/flux2-klein-9b-kv-mlx</a></li>
+    <li><b>Tongyi-MAI / Filip Strand</b> —
+    <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo">Tongyi-MAI/Z-Image-Turbo</a>,
+    <a href="https://huggingface.co/filipstrand/Z-Image-Turbo-mflux-4bit">filipstrand/Z-Image-Turbo-mflux-4bit</a></li>
+    <li><b>Efficient-Large-Model (SANA)</b> — <a href="https://huggingface.co/Efficient-Large-Model/Sana_Sprint_0.6B_1024px_diffusers">Efficient-Large-Model/Sana_Sprint_0.6B_1024px_diffusers</a></li>
+    <li><b>Stability AI</b> —
+    <a href="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0">stabilityai/stable-diffusion-xl-base-1.0</a>,
+    <a href="https://huggingface.co/stabilityai/sd-vae-ft-mse">stabilityai/sd-vae-ft-mse</a></li>
+    <li><b>Stable Diffusion 1.5 &amp; community checkpoints</b> —
+    <a href="https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5">stable-diffusion-v1-5/stable-diffusion-v1-5</a>,
+    <a href="https://huggingface.co/SG161222/Realistic_Vision_V4.0_noVAE">SG161222/Realistic_Vision_V4.0_noVAE</a>,
+    <a href="https://huggingface.co/SG161222/Realistic_Vision_V6.0_B1_noVAE">SG161222/Realistic_Vision_V6.0_B1_noVAE</a>,
+    <a href="https://huggingface.co/stablediffusionapi/anythingfurry">stablediffusionapi/anythingfurry</a></li>
+    <li><b>Optional LoRA presets</b> —
+    <a href="https://huggingface.co/Shion1124/anime-character-lora_v1.5">Shion1124/anime-character-lora_v1.5</a>,
+    <a href="https://huggingface.co/hank87/furrylora">hank87/furrylora</a></li>
+    </ul>
     </body>
     </html>
     """
