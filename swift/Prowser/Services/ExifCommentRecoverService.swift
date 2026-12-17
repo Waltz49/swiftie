@@ -14,6 +14,7 @@ struct ExifCommentRecoverProgress: Sendable {
 }
 
 struct ExifCommentRecoverScanStats: Sendable, Equatable {
+    let isSameDirectory: Bool
     let newImageCount: Int
     let backupImageCount: Int
     let newWithoutCommentCount: Int
@@ -52,57 +53,83 @@ enum ExifCommentRecoverService {
         progress: @escaping @Sendable (ExifCommentRecoverProgress) -> Void,
         shouldCancel: @escaping @Sendable () -> Bool
     ) async -> ExifCommentRecoverScanResult {
-        let emptyStats = ExifCommentRecoverScanStats(
-            newImageCount: 0,
-            backupImageCount: 0,
-            newWithoutCommentCount: 0,
-            backupWithCommentCount: 0,
-            newUndecodableCount: 0,
-            newNoPixelMatchCount: 0,
-            matchCount: 0
-        )
-        progress(ExifCommentRecoverProgress(message: "Listing images in new directory…", current: 0, total: 0))
-        if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats) }
-
         let newRoot = expandedPath(newDirectory)
         let backupRoot = expandedPath(backupDirectory)
+        let sameDirectory = canonicalPath(newRoot) == canonicalPath(backupRoot)
 
-        let newImagePaths = DirectoryScanner.scanDirectoryRecursive(
-            at: newRoot,
-            extensions: imageExtensions
-        ).sorted()
-        if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats) }
-
-        progress(ExifCommentRecoverProgress(message: "Listing images in backup directory…", current: 0, total: 0))
-        let backupImagePaths = DirectoryScanner.scanDirectoryRecursive(
-            at: backupRoot,
-            extensions: imageExtensions
-        ).sorted()
-        if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats) }
-
-        let newWithoutComment = filterPathsWithoutUserComment(
-            paths: newImagePaths,
-            label: "new",
-            progress: progress,
-            shouldCancel: shouldCancel
-        )
-        if shouldCancel() {
-            return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: partialStats(
-                newImageCount: newImagePaths.count,
-                backupImageCount: backupImagePaths.count,
-                newWithoutCommentCount: newWithoutComment.count,
-                backupWithCommentCount: 0
-            ))
+        func emptyStats() -> ExifCommentRecoverScanStats {
+            ExifCommentRecoverScanStats(
+                isSameDirectory: sameDirectory,
+                newImageCount: 0,
+                backupImageCount: 0,
+                newWithoutCommentCount: 0,
+                backupWithCommentCount: 0,
+                newUndecodableCount: 0,
+                newNoPixelMatchCount: 0,
+                matchCount: 0
+            )
         }
 
-        let backupWithComment = filterPathsWithUserComment(
-            paths: backupImagePaths,
-            label: "backup",
-            progress: progress,
-            shouldCancel: shouldCancel
-        )
+        let newImagePaths: [String]
+        let backupImagePaths: [String]
+        let newWithoutComment: [String]
+        let backupWithComment: [String]
+
+        if sameDirectory {
+            progress(ExifCommentRecoverProgress(message: "Listing images in directory…", current: 0, total: 0))
+            if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats()) }
+
+            let allPaths = DirectoryScanner.scanDirectoryRecursive(
+                at: newRoot,
+                extensions: imageExtensions
+            ).sorted()
+            if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats()) }
+
+            newImagePaths = allPaths
+            backupImagePaths = allPaths
+            let partition = partitionPathsByUserComment(
+                paths: allPaths,
+                progress: progress,
+                shouldCancel: shouldCancel
+            )
+            newWithoutComment = partition.withoutComment
+            backupWithComment = partition.withComment
+        } else {
+            progress(ExifCommentRecoverProgress(message: "Listing images in new directory…", current: 0, total: 0))
+            if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats()) }
+
+            let scannedNew = DirectoryScanner.scanDirectoryRecursive(
+                at: newRoot,
+                extensions: imageExtensions
+            ).sorted()
+            if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats()) }
+
+            progress(ExifCommentRecoverProgress(message: "Listing images in backup directory…", current: 0, total: 0))
+            let scannedBackup = DirectoryScanner.scanDirectoryRecursive(
+                at: backupRoot,
+                extensions: imageExtensions
+            ).sorted()
+            if shouldCancel() { return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: emptyStats()) }
+
+            newImagePaths = scannedNew
+            backupImagePaths = scannedBackup
+            newWithoutComment = filterPathsWithoutUserComment(
+                paths: newImagePaths,
+                label: "new",
+                progress: progress,
+                shouldCancel: shouldCancel
+            )
+            backupWithComment = filterPathsWithUserComment(
+                paths: backupImagePaths,
+                label: "backup",
+                progress: progress,
+                shouldCancel: shouldCancel
+            )
+        }
+
         if shouldCancel() {
             return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: partialStats(
+                isSameDirectory: sameDirectory,
                 newImageCount: newImagePaths.count,
                 backupImageCount: backupImagePaths.count,
                 newWithoutCommentCount: newWithoutComment.count,
@@ -110,9 +137,10 @@ enum ExifCommentRecoverService {
             ))
         }
 
+        let indexLabel = sameDirectory ? "Indexing images with UserComment" : "Indexing backup images"
         progress(
             ExifCommentRecoverProgress(
-                message: "Indexing backup images (\(backupWithComment.count))…",
+                message: "\(indexLabel) (\(backupWithComment.count))…",
                 current: 0,
                 total: max(1, backupWithComment.count)
             )
@@ -123,6 +151,7 @@ enum ExifCommentRecoverService {
             if index % digestProgressStride == 0 {
                 if shouldCancel() {
                     return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: partialStats(
+                        isSameDirectory: sameDirectory,
                         newImageCount: newImagePaths.count,
                         backupImageCount: backupImagePaths.count,
                         newWithoutCommentCount: newWithoutComment.count,
@@ -131,7 +160,7 @@ enum ExifCommentRecoverService {
                 }
                 progress(
                     ExifCommentRecoverProgress(
-                        message: "Indexing backup images…",
+                        message: "\(indexLabel)…",
                         current: index,
                         total: backupWithComment.count
                     )
@@ -142,6 +171,7 @@ enum ExifCommentRecoverService {
         }
         if shouldCancel() {
             return ExifCommentRecoverScanResult(matches: [], cancelled: true, stats: partialStats(
+                isSameDirectory: sameDirectory,
                 newImageCount: newImagePaths.count,
                 backupImageCount: backupImagePaths.count,
                 newWithoutCommentCount: newWithoutComment.count,
@@ -149,9 +179,10 @@ enum ExifCommentRecoverService {
             ))
         }
 
+        let matchLabel = sameDirectory ? "Matching images missing UserComment" : "Matching new images"
         progress(
             ExifCommentRecoverProgress(
-                message: "Matching new images (\(newWithoutComment.count))…",
+                message: "\(matchLabel) (\(newWithoutComment.count))…",
                 current: 0,
                 total: max(1, newWithoutComment.count)
             )
@@ -164,6 +195,7 @@ enum ExifCommentRecoverService {
             if index % digestProgressStride == 0 {
                 if shouldCancel() {
                     let stats = finalStats(
+                        isSameDirectory: sameDirectory,
                         newImageCount: newImagePaths.count,
                         backupImageCount: backupImagePaths.count,
                         newWithoutCommentCount: newWithoutComment.count,
@@ -176,7 +208,7 @@ enum ExifCommentRecoverService {
                 }
                 progress(
                     ExifCommentRecoverProgress(
-                        message: "Matching new images…",
+                        message: "\(matchLabel)…",
                         current: index,
                         total: newWithoutComment.count
                     )
@@ -186,7 +218,10 @@ enum ExifCommentRecoverService {
                 undecodable += 1
                 continue
             }
-            guard let backupPath = backupByDigest[digest]?.first else {
+            let canonicalNew = canonicalPath(newPath)
+            guard let candidates = backupByDigest[digest],
+                  let backupPath = candidates.first(where: { canonicalPath($0) != canonicalNew })
+            else {
                 noPixelMatch += 1
                 continue
             }
@@ -194,6 +229,7 @@ enum ExifCommentRecoverService {
         }
 
         let stats = finalStats(
+            isSameDirectory: sameDirectory,
             newImageCount: newImagePaths.count,
             backupImageCount: backupImagePaths.count,
             newWithoutCommentCount: newWithoutComment.count,
@@ -213,13 +249,26 @@ enum ExifCommentRecoverService {
     }
 
     nonisolated static func summaryLine(stats: ExifCommentRecoverScanStats) -> String {
-        var parts: [String] = [
-            "New tree: \(stats.newImageCount) image(s), \(stats.newWithoutCommentCount) missing UserComment",
-            "Backup tree: \(stats.backupImageCount) image(s), \(stats.backupWithCommentCount) with UserComment",
-            "Matched pairs: \(stats.matchCount)",
-        ]
-        if stats.newNoPixelMatchCount > 0 {
-            parts.append("\(stats.newNoPixelMatchCount) missing comment but no backup with same pixels + comment")
+        var parts: [String]
+        if stats.isSameDirectory {
+            parts = [
+                "Folder: \(stats.newImageCount) image(s), \(stats.newWithoutCommentCount) missing UserComment, \(stats.backupWithCommentCount) with UserComment",
+                "Matched pairs: \(stats.matchCount)",
+            ]
+            if stats.newNoPixelMatchCount > 0 {
+                parts.append(
+                    "\(stats.newNoPixelMatchCount) missing comment but no other file with same pixels + comment"
+                )
+            }
+        } else {
+            parts = [
+                "New tree: \(stats.newImageCount) image(s), \(stats.newWithoutCommentCount) missing UserComment",
+                "Backup tree: \(stats.backupImageCount) image(s), \(stats.backupWithCommentCount) with UserComment",
+                "Matched pairs: \(stats.matchCount)",
+            ]
+            if stats.newNoPixelMatchCount > 0 {
+                parts.append("\(stats.newNoPixelMatchCount) missing comment but no backup with same pixels + comment")
+            }
         }
         if stats.newUndecodableCount > 0 {
             parts.append("\(stats.newUndecodableCount) could not decode for pixel compare")
@@ -228,12 +277,14 @@ enum ExifCommentRecoverService {
     }
 
     nonisolated private static func partialStats(
+        isSameDirectory: Bool,
         newImageCount: Int,
         backupImageCount: Int,
         newWithoutCommentCount: Int,
         backupWithCommentCount: Int
     ) -> ExifCommentRecoverScanStats {
         ExifCommentRecoverScanStats(
+            isSameDirectory: isSameDirectory,
             newImageCount: newImageCount,
             backupImageCount: backupImageCount,
             newWithoutCommentCount: newWithoutCommentCount,
@@ -245,6 +296,7 @@ enum ExifCommentRecoverService {
     }
 
     nonisolated private static func finalStats(
+        isSameDirectory: Bool,
         newImageCount: Int,
         backupImageCount: Int,
         newWithoutCommentCount: Int,
@@ -254,6 +306,7 @@ enum ExifCommentRecoverService {
         matchCount: Int
     ) -> ExifCommentRecoverScanStats {
         ExifCommentRecoverScanStats(
+            isSameDirectory: isSameDirectory,
             newImageCount: newImageCount,
             backupImageCount: backupImageCount,
             newWithoutCommentCount: newWithoutCommentCount,
@@ -266,6 +319,45 @@ enum ExifCommentRecoverService {
 
     nonisolated private static func expandedPath(_ path: String) -> String {
         (path.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+    }
+
+    nonisolated private static func canonicalPath(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    nonisolated private static func partitionPathsByUserComment(
+        paths: [String],
+        progress: @escaping @Sendable (ExifCommentRecoverProgress) -> Void,
+        shouldCancel: @escaping @Sendable () -> Bool
+    ) -> (withoutComment: [String], withComment: [String]) {
+        var withoutComment: [String] = []
+        var withComment: [String] = []
+        let total = paths.count
+        progress(
+            ExifCommentRecoverProgress(
+                message: "Checking EXIF (\(total) images)…",
+                current: 0,
+                total: max(1, total)
+            )
+        )
+        for (index, path) in paths.enumerated() {
+            if index % digestProgressStride == 0 {
+                if shouldCancel() { return (withoutComment, withComment) }
+                progress(
+                    ExifCommentRecoverProgress(
+                        message: "Checking EXIF…",
+                        current: index,
+                        total: total
+                    )
+                )
+            }
+            if hasNonEmptyUserComment(path: path) {
+                withComment.append(path)
+            } else {
+                withoutComment.append(path)
+            }
+        }
+        return (withoutComment, withComment)
     }
 
     nonisolated private static func filterPathsWithoutUserComment(
@@ -397,6 +489,9 @@ enum ExifCommentRecoverService {
     }
 
     nonisolated private static func transferUserComment(backupPath: String, newPath: String) throws {
+        guard canonicalPath(backupPath) != canonicalPath(newPath) else {
+            throw ExifService.ExifError.writeFailed
+        }
         guard ExifService.canWriteExif(path: newPath) else {
             throw ExifService.ExifError.unsupportedFormat
         }

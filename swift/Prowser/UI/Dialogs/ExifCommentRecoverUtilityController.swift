@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Tools → Debug → Recover Utility — match images missing UserComment to backup images by pixel digest.
+/// Tools → Debug → EXIF Comment Transfer — match images missing UserComment to backup images by pixel digest.
 @MainActor
 final class ExifCommentRecoverUtilityController: NSObject, NSWindowDelegate {
     private static var activeInstance: ExifCommentRecoverUtilityController?
@@ -38,7 +38,7 @@ final class ExifCommentRecoverUtilityController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.title = "Recover Utility"
+        panel.title = "EXIF Comment Transfer"
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -117,9 +117,9 @@ private struct ExifCommentRecoverUtilityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("New Directory = folder where you lost EXIF UserComment. Backup Directory = copy that still has those comments (names may differ).")
+                Text("New Directory = folder where you lost EXIF UserComment. Backup Directory = copy that still has those comments (names may differ). You may set both fields to the same folder to copy a comment from one matching file onto other copies in that tree.")
                     .font(.callout)
-                Text("Scan finds new files with empty UserComment, backup files with a non-empty UserComment, then pairs them when the picture is identical (128px pixel compare, not file bytes).")
+                Text("Scan pairs files with empty UserComment against files with a non-empty UserComment when the picture is identical (128px pixel compare, not file bytes). First source file with a comment wins when several match.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -153,11 +153,11 @@ private struct ExifCommentRecoverUtilityView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
                 HStack(spacing: 16) {
-                    Text("No UserComment (new)")
+                    Text(matchColumnHeaders.target)
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Color.clear.frame(width: 20)
-                    Text("Has UserComment (backup)")
+                    Text(matchColumnHeaders.source)
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -192,10 +192,23 @@ private struct ExifCommentRecoverUtilityView: View {
         }
     }
 
+    private var matchColumnHeaders: (target: String, source: String) {
+        if lastStats?.isSameDirectory == true {
+            return ("No UserComment (target)", "Has UserComment (source)")
+        }
+        return ("No UserComment (new)", "Has UserComment (backup)")
+    }
+
     private var emptyResultsCaption: String {
         if let lastStats, lastStats.matchCount == 0, !isScanning {
             if lastStats.newWithoutCommentCount == 0 {
+                if lastStats.isSameDirectory {
+                    return "Scan finished: no images in this folder are missing UserComment."
+                }
                 return "Scan finished: no images in the new tree are missing UserComment."
+            }
+            if lastStats.isSameDirectory {
+                return "Scan finished: no pairs found in this folder. See summary above (pixel mismatch or no file with the same image and a UserComment)."
             }
             return "Scan finished: no pairs found. See summary above (pixel mismatch, missing backup comment, or still have comment in new file)."
         }
@@ -271,7 +284,7 @@ private struct ExifCommentRecoverUtilityView: View {
     }
 
     private func startScan() {
-        for window in NSApp.windows where window.title == "Recover Utility" {
+        for window in NSApp.windows where window.title == "EXIF Comment Transfer" {
             window.makeKeyAndOrderFront(nil)
             break
         }
@@ -336,13 +349,23 @@ private struct ExifCommentRecoverUtilityView: View {
         let count = matches.count
         guard count > 0 else { return }
         let noun = count == 1 ? "pair" : "pairs"
-        guard StyledMessageDialog.showConfirm(
-            title: "Transfer UserComment",
-            message: """
+        let transferMessage: String
+        if lastStats?.isSameDirectory == true {
+            transferMessage = """
+            Copy EXIF UserComment from each source file into the matching target file for \(count) \(noun) in this folder?
+
+            Modification and creation dates on the target files will be preserved.
+            """
+        } else {
+            transferMessage = """
             Copy EXIF UserComment from each backup file into the matching new file for \(count) \(noun)?
 
             Modification and creation dates on the new (destination) files will be preserved.
-            """,
+            """
+        }
+        guard StyledMessageDialog.showConfirm(
+            title: "Transfer UserComment",
+            message: transferMessage,
             confirmTitle: "Transfer"
         ) else { return }
 

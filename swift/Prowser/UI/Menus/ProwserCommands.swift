@@ -1182,7 +1182,7 @@ struct ProwserToolsCommands: Commands {
                         Task { @MainActor in appState.openExifAPIStructureDebug() }
                     }
 
-                    Button("Recover Utility") {
+                    Button("EXIF Comment Transfer") {
                         Task { @MainActor in appState.openExifCommentRecoverUtility() }
                     }
 
