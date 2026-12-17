@@ -1055,7 +1055,7 @@ private final class JobNumberBadgeLabel: NSView {
         textField.isBezeled = false
         textField.drawsBackground = false
         textField.alignment = .right
-        textField.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+        textField.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize * 1.3)
         textField.translatesAutoresizingMaskIntoConstraints = false
         addSubview(textField)
         NSLayoutConstraint.activate([
