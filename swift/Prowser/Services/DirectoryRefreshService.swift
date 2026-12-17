@@ -634,8 +634,6 @@ enum DirectoryRefreshService {
         }
         appState.previewPaneCache.invalidateIfPresent(in: Set(paths))
         appState.backgroundImageRecognition.noteThumbnailDiskCacheInvalidated()
-        appState.thumbnailInvalidationGeneration += 1
-        appState.eventBus.emit(.thumbnailsInvalidated, payload: .strings(paths))
 
         let shouldRefreshSnapshots = refreshDiskSnapshots ?? (!diskAlreadyRemoved || paths.count <= 48)
         // Default: skip re-statting every source file after a large tree cache clear (`diskAlreadyRemoved` + many paths).
@@ -652,6 +650,9 @@ enum DirectoryRefreshService {
             } else {
                 await cache.invalidateMemory(for: pathsCopy)
             }
+            // Emit after memory/mtime/disk cache removal so the grid cannot immediately reload the stale entry.
+            appState.thumbnailInvalidationGeneration += 1
+            appState.eventBus.emit(.thumbnailsInvalidated, payload: .strings(pathsCopy))
             guard shouldRefreshSnapshots else {
                 await MainActor.run {
                     refreshPreviewAndBrowseIfCurrentImageChanged(appState: appState, paths: pathsCopy)
@@ -690,6 +691,7 @@ enum DirectoryRefreshService {
             || paths.contains(where: { FileDataModel.pathsReferToSameFile($0, current) }) else { return }
         appState.previewPaneContentRevision += 1
         appState.reloadBrowseImageIfCurrent(path: current)
+        appState.eventBus.emit(.fileMetadataChanged, payload: .string(current))
     }
 
 }
