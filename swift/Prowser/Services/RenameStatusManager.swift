@@ -41,16 +41,23 @@ final class RenameStatusManager {
     }
 
     /// Full recursive scan from each root (used when enabling the feature).
-    func fullScanFromRoots(_ roots: [String], config: AppConfig, filterPattern: String) {
-        guard isEnabled else { return }
+    /// Returns sorted normalized paths of directories that would otherwise pass but contain
+    /// hidden image files that do not match the rename pattern.
+    @discardableResult
+    func fullScanFromRoots(_ roots: [String], config: AppConfig, filterPattern: String) -> [String] {
+        guard isEnabled else { return [] }
         let params = Self.scanParameters(config: config, filterPattern: filterPattern)
+        var blockedByHidden = Set<String>()
         for root in roots {
-            updateStatusForDirectoryTree(
-                rootDirectory: root,
-                params: params,
-                visibleDirectories: nil
+            blockedByHidden.formUnion(
+                updateStatusForDirectoryTree(
+                    rootDirectory: root,
+                    params: params,
+                    visibleDirectories: nil
+                )
             )
         }
+        return blockedByHidden.sorted()
     }
 
     /// Scan visible directories and their immediate child folders (tree expand).
@@ -86,12 +93,19 @@ final class RenameStatusManager {
         )
     }
 
+    private enum DirectoryCheckResult {
+        case valid
+        case invalid
+        case blockedByHiddenImages
+    }
+
+    @discardableResult
     private func updateStatusForDirectoryTree(
         rootDirectory: String,
         params: ScanParameters,
         visibleDirectories: [String]?
-    ) {
-        let statusMap = Self.scanDirectoryTree(
+    ) -> Set<String> {
+        let (statusMap, blockedByHidden) = Self.scanDirectoryTree(
             rootDirectory: rootDirectory,
             maxDepth: params.maxDepth,
             renamePrefixTemplate: params.renamePrefixTemplate,
@@ -102,6 +116,7 @@ final class RenameStatusManager {
         )
         applyStatusMap(statusMap)
         persistCache()
+        return blockedByHidden
     }
 
     private func applyStatusMap(_ statusMap: [String: Bool]) {
@@ -125,6 +140,18 @@ final class RenameStatusManager {
         URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
+    private static func recordCheckResult(
+        _ result: DirectoryCheckResult,
+        for directory: String,
+        statusMap: inout [String: Bool],
+        blockedByHidden: inout Set<String>
+    ) {
+        statusMap[directory] = (result == .valid)
+        if result == .blockedByHiddenImages {
+            blockedByHidden.insert(normalizePath(directory))
+        }
+    }
+
     private static func scanDirectoryTree(
         rootDirectory: String,
         maxDepth: Int,
@@ -133,29 +160,40 @@ final class RenameStatusManager {
         filterPattern: String,
         extensions: [String],
         visibleDirectories: [String]?
-    ) -> [String: Bool] {
+    ) -> ([String: Bool], Set<String>) {
         var statusMap: [String: Bool] = [:]
+        var blockedByHidden = Set<String>()
 
         if let visibleDirectories {
             for directory in visibleDirectories {
                 guard isDirectory(at: directory) else { continue }
-                statusMap[directory] = checkDirectoryStatus(
-                    directory: directory,
-                    renamePrefixTemplate: renamePrefixTemplate,
-                    incrementLength: incrementLength,
-                    filterPattern: filterPattern,
-                    extensions: extensions
+                recordCheckResult(
+                    checkDirectoryStatus(
+                        directory: directory,
+                        renamePrefixTemplate: renamePrefixTemplate,
+                        incrementLength: incrementLength,
+                        filterPattern: filterPattern,
+                        extensions: extensions
+                    ),
+                    for: directory,
+                    statusMap: &statusMap,
+                    blockedByHidden: &blockedByHidden
                 )
                 guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory) else { continue }
                 for entry in entries {
                     let subdir = (directory as NSString).appendingPathComponent(entry)
                     guard isDirectory(at: subdir) else { continue }
-                    statusMap[subdir] = checkDirectoryStatus(
-                        directory: subdir,
-                        renamePrefixTemplate: renamePrefixTemplate,
-                        incrementLength: incrementLength,
-                        filterPattern: filterPattern,
-                        extensions: extensions
+                    recordCheckResult(
+                        checkDirectoryStatus(
+                            directory: subdir,
+                            renamePrefixTemplate: renamePrefixTemplate,
+                            incrementLength: incrementLength,
+                            filterPattern: filterPattern,
+                            extensions: extensions
+                        ),
+                        for: subdir,
+                        statusMap: &statusMap,
+                        blockedByHidden: &blockedByHidden
                     )
                 }
             }
@@ -168,11 +206,12 @@ final class RenameStatusManager {
                 incrementLength: incrementLength,
                 filterPattern: filterPattern,
                 extensions: extensions,
-                statusMap: &statusMap
+                statusMap: &statusMap,
+                blockedByHidden: &blockedByHidden
             )
         }
 
-        return statusMap
+        return (statusMap, blockedByHidden)
     }
 
     private static func scanRecursive(
@@ -183,17 +222,23 @@ final class RenameStatusManager {
         incrementLength: Int,
         filterPattern: String,
         extensions: [String],
-        statusMap: inout [String: Bool]
+        statusMap: inout [String: Bool],
+        blockedByHidden: inout Set<String>
     ) {
         guard currentDepth <= maxDepth else { return }
         guard isDirectory(at: directory) else { return }
 
-        statusMap[directory] = checkDirectoryStatus(
-            directory: directory,
-            renamePrefixTemplate: renamePrefixTemplate,
-            incrementLength: incrementLength,
-            filterPattern: filterPattern,
-            extensions: extensions
+        recordCheckResult(
+            checkDirectoryStatus(
+                directory: directory,
+                renamePrefixTemplate: renamePrefixTemplate,
+                incrementLength: incrementLength,
+                filterPattern: filterPattern,
+                extensions: extensions
+            ),
+            for: directory,
+            statusMap: &statusMap,
+            blockedByHidden: &blockedByHidden
         )
 
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
@@ -208,7 +253,8 @@ final class RenameStatusManager {
                 incrementLength: incrementLength,
                 filterPattern: filterPattern,
                 extensions: extensions,
-                statusMap: &statusMap
+                statusMap: &statusMap,
+                blockedByHidden: &blockedByHidden
             )
         }
     }
@@ -224,8 +270,8 @@ final class RenameStatusManager {
         incrementLength: Int,
         filterPattern: String,
         extensions: [String]
-    ) -> Bool {
-        guard isDirectory(at: directory) else { return false }
+    ) -> DirectoryCheckResult {
+        guard isDirectory(at: directory) else { return .invalid }
 
         let dirname = (directory as NSString).lastPathComponent
         let prefix: String
@@ -240,10 +286,10 @@ final class RenameStatusManager {
         }
 
         let extSet = Set(extensions.map { AppConfig.normalizeExtension($0) })
-        guard !extSet.isEmpty else { return false }
+        guard !extSet.isEmpty else { return .invalid }
 
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory) else {
-            return false
+            return .invalid
         }
         var imageFiles = files.filter { name in
             let path = (directory as NSString).appendingPathComponent(name)
@@ -253,21 +299,34 @@ final class RenameStatusManager {
             }
             return extSet.contains(AppConfig.normalizeExtension((name as NSString).pathExtension))
         }
-        guard !imageFiles.isEmpty else { return false }
+        guard !imageFiles.isEmpty else { return .invalid }
 
         if !filterPattern.isEmpty, filterPattern != "*" {
             imageFiles = imageFiles.filter {
                 DirectoryScanner.matchesGlob($0, pattern: filterPattern)
             }
         }
-        guard !imageFiles.isEmpty else { return false }
+        guard !imageFiles.isEmpty else { return .invalid }
 
+        var hasVisibleImage = false
+        var hasInvalidHiddenImage = false
         for filename in imageFiles {
+            let isHidden = filename.hasPrefix(".")
+            if !isHidden {
+                hasVisibleImage = true
+            }
             if extractNumber(from: filename, prefix: prefix, incrementLength: incrementLength) == nil {
-                return false
+                if isHidden {
+                    hasInvalidHiddenImage = true
+                } else {
+                    return .invalid
+                }
             }
         }
-        return true
+        if hasInvalidHiddenImage {
+            return hasVisibleImage ? .blockedByHiddenImages : .invalid
+        }
+        return .valid
     }
 
     private static func extractNumber(

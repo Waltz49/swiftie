@@ -148,7 +148,14 @@ enum ThumbnailEmptyStateRenderer {
         if let icon {
             let iconY = startY + (max(scaledIconSize, totalTextHeight) - scaledIconSize) / 2
             let iconRect = NSRect(x: startX, y: iconY, width: scaledIconSize, height: scaledIconSize)
-            icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1)
+            icon.draw(
+                in: iconRect,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1,
+                respectFlipped: true,
+                hints: nil
+            )
         }
 
         let textStartX = startX + (icon != nil ? scaledIconSize + iconSpacing : 0)

@@ -988,13 +988,23 @@ final class AppState {
         renameStatusManager.toggle()
         if renameStatusManager.isEnabled {
             let roots = rootDirectoryPaths()
-            renameStatusManager.fullScanFromRoots(
+            let blockedByHidden = renameStatusManager.fullScanFromRoots(
                 roots,
                 config: config,
                 filterPattern: filterSettings.filterPattern
             )
             fileTreeReloadToken += 1
             status.show("Rename status checking enabled")
+            if !blockedByHidden.isEmpty {
+                let header = blockedByHidden.count == 1
+                    ? "The following directory is not checked because it contains hidden images that do not match the rename pattern."
+                    : "The following directories are not checked because they contain hidden images that do not match the rename pattern."
+                let message = "\(header)\n\n\(blockedByHidden.joined(separator: "\n"))"
+                StyledMessageDialog.showInformation(
+                    title: "Rename Status Check",
+                    message: message
+                )
+            }
         } else {
             renameStatusDebounceTask?.cancel()
             renameStatusDebounceTask = nil
