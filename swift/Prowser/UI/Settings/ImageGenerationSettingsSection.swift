@@ -71,12 +71,16 @@ struct ImageGenerationSettingsSection: View {
                     cooldownSlider(
                         title: "Inter-job cooldown time",
                         key: "imagegen_job_cooldown_seconds",
-                        defaultValue: ImageGenDimLimits.jobCooldownSecondsDefault
+                        defaultValue: ImageGenDimLimits.jobCooldownSecondsDefault,
+                        enabledKey: ImageGenDimLimits.jobCooldownEnabledKey,
+                        defaultEnabled: ImageGenDimLimits.jobCooldownEnabledDefault
                     )
                     cooldownSlider(
                         title: "Inter copy cooldown",
                         key: "imagegen_inter_copy_cooldown_seconds",
-                        defaultValue: ImageGenDimLimits.interCopyCooldownSecondsDefault
+                        defaultValue: ImageGenDimLimits.interCopyCooldownSecondsDefault,
+                        enabledKey: ImageGenDimLimits.interCopyCooldownEnabledKey,
+                        defaultEnabled: ImageGenDimLimits.interCopyCooldownEnabledDefault
                     )
                 }
                 .padding(.horizontal, 20)
@@ -439,9 +443,19 @@ struct ImageGenerationSettingsSection: View {
         .preferencesScanRecordsLabel(title)
     }
 
-    private func cooldownSlider(title: String, key: String, defaultValue: Int) -> some View {
-        HStack {
+    private func cooldownSlider(
+        title: String,
+        key: String,
+        defaultValue: Int,
+        enabledKey: String,
+        defaultEnabled: Bool
+    ) -> some View {
+        let enabledBinding = boolBinding(enabledKey, default: defaultEnabled)
+        let isEnabled = enabledBinding.wrappedValue
+        return HStack {
+            SettingsPreferenceSwitch(isOn: enabledBinding)
             Text(title)
+                .foregroundStyle(isEnabled ? .primary : .secondary)
             AppMiniSlider(
                 value: Binding(
                     get: { Double(appState.config.int(forKey: key, default: defaultValue)) },
@@ -454,9 +468,11 @@ struct ImageGenerationSettingsSection: View {
                 in: Double(ImageGenDimLimits.seriesCooldownSecondsMin)...Double(ImageGenDimLimits.seriesCooldownSecondsMax),
                 step: 1
             )
+            .disabled(!isEnabled)
             Text("\(appState.config.int(forKey: key, default: defaultValue))s")
                 .monospacedDigit()
                 .frame(width: 40)
+                .foregroundStyle(isEnabled ? .primary : .secondary)
         }
         .preferencesScanRecordsLabel(title)
     }

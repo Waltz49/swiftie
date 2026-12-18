@@ -88,14 +88,16 @@ private final class AppKeyboardSlider: NSSlider {
     var keyboardStep: Double?
     var keyboardAlternateStep: Double?
 
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { isEnabled }
 
     override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
         window?.makeFirstResponder(self)
         super.mouseDown(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
+        guard isEnabled else { return }
         let direction: Double
         switch event.keyCode {
         case 123, 125:

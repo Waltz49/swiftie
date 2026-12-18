@@ -11,6 +11,10 @@ enum ImageGenDimLimits {
     static let seriesCooldownSecondsMax = 120
     static let jobCooldownSecondsDefault = 0
     static let interCopyCooldownSecondsDefault = 23
+    static let jobCooldownEnabledKey = "imagegen_job_cooldown_enabled"
+    static let interCopyCooldownEnabledKey = "imagegen_inter_copy_cooldown_enabled"
+    static let jobCooldownEnabledDefault = true
+    static let interCopyCooldownEnabledDefault = true
 
     static let outputFormats = ["png", "webp"]
 
@@ -48,9 +52,25 @@ enum ImageGenDimLimits {
         return max(seriesCooldownSecondsMin, min(seriesCooldownSecondsMax, value))
     }
 
+    static func cooldownEnabled(_ raw: Any?, default defaultValue: Bool) -> Bool {
+        if let boolValue = raw as? Bool {
+            return boolValue
+        }
+        return defaultValue
+    }
+
+    static func isJobCooldownEnabled(settings: [String: Any]) -> Bool {
+        cooldownEnabled(settings[jobCooldownEnabledKey], default: jobCooldownEnabledDefault)
+    }
+
+    static func isInterCopyCooldownEnabled(settings: [String: Any]) -> Bool {
+        cooldownEnabled(settings[interCopyCooldownEnabledKey], default: interCopyCooldownEnabledDefault)
+    }
+
     /// Port of ``app_job_cooldown_seconds`` — wait after one queued job before the next.
     static func appJobCooldownSeconds(settings: [String: Any]) -> Int {
-        clampCooldownSeconds(
+        guard isJobCooldownEnabled(settings: settings) else { return 0 }
+        return clampCooldownSeconds(
             settings["imagegen_job_cooldown_seconds"],
             default: jobCooldownSecondsDefault
         )
@@ -58,6 +78,7 @@ enum ImageGenDimLimits {
 
     /// Port of ``app_inter_copy_cooldown_seconds`` — wait between copies in a series.
     static func appInterCopyCooldownSeconds(settings: [String: Any]) -> Int {
+        guard isInterCopyCooldownEnabled(settings: settings) else { return 0 }
         let raw: Any?
         if settings["imagegen_inter_copy_cooldown_seconds"] != nil {
             raw = settings["imagegen_inter_copy_cooldown_seconds"]
