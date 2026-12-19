@@ -9,6 +9,7 @@ struct InformationPaneView: View {
     @State private var errorMessage: String?
     @State private var metadataRefreshTask: Task<Void, Never>?
     @State private var fileMetadataToken: UUID?
+    @State private var settingsChangedToken: UUID?
     @State private var scrollCoordinator = InformationPaneScrollCoordinator()
 
     private var sectionState: InformationSectionState {
@@ -61,11 +62,17 @@ struct InformationPaneView: View {
                     scheduleReload(path: current)
                 }
             }
+            settingsChangedToken = appState.eventBus.subscribe(.settingsChanged) { _ in
+                rebuildContent()
+            }
             scheduleReload(path: appState.fileData.currentImagePath)
         }
         .onDisappear {
             if let fileMetadataToken {
                 appState.eventBus.unsubscribe(.fileMetadataChanged, token: fileMetadataToken)
+            }
+            if let settingsChangedToken {
+                appState.eventBus.unsubscribe(.settingsChanged, token: settingsChangedToken)
             }
         }
         .onChange(of: appState.showEditUserCommentSheet) { _, showing in
@@ -74,6 +81,9 @@ struct InformationPaneView: View {
             }
         }
         .onChange(of: appState.theme.colors) { _, _ in
+            rebuildContent()
+        }
+        .onChange(of: appState.config.settingsEditRevision) { _, _ in
             rebuildContent()
         }
         .onReceive(NotificationCenter.default.publisher(for: .prowserInformationAction)) { notification in
@@ -170,7 +180,8 @@ struct InformationPaneView: View {
             data: overlayData,
             sectionState: sectionState,
             activeJobHeading: activeJobHeading,
-            contentWidth: max(160, Int(appState.rightSidebarWidth) - 36)
+            contentWidth: max(160, Int(appState.rightSidebarWidth) - 36),
+            fileInfoBorderEnabled: appState.config.bool(forKey: "information_file_info_border", default: true)
         )
         guard newContent != content else { return }
         scrollCoordinator.captureOffset()

@@ -227,6 +227,7 @@ struct InformationPaneContentView: View {
         VStack(alignment: .leading, spacing: bordered ? 0 : 2) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 if bordered {
+                    // Stretch both cells to the wrapped row height so borders match the tallest column.
                     HStack(alignment: .top, spacing: 0) {
                         Text("\(row.label):")
                             .font(monospaceFont(bodyFontSize))
@@ -235,13 +236,16 @@ struct InformationPaneContentView: View {
                             .padding(.vertical, 4)
                             .padding(.leading, 2)
                             .padding(.trailing, 4)
+                            .frame(maxHeight: .infinity, alignment: .top)
                             .overlay(Rectangle().stroke(colors.sidebarMutedText, lineWidth: 1))
                         fieldValueView(label: row.label, value: row.value)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 4)
                             .padding(.horizontal, 8)
+                            .frame(maxHeight: .infinity, alignment: .top)
                             .overlay(Rectangle().stroke(colors.sidebarMutedText, lineWidth: 1))
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(alignment: .top, spacing: 4) {
                         Text("\(row.label):")

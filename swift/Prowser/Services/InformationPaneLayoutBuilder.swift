@@ -32,7 +32,8 @@ enum InformationPaneLayoutBuilder {
         data: InformationOverlayData,
         sectionState: InformationSectionState,
         activeJobHeading: String? = nil,
-        contentWidth: Int
+        contentWidth: Int,
+        fileInfoBorderEnabled: Bool = true
     ) -> InformationPaneContent {
         let hasExifFields = data.fieldValuePairs.contains { !basicInfoFields.contains($0.0) }
         let filenameSection = InformationFilenameSection(
@@ -40,7 +41,7 @@ enum InformationPaneLayoutBuilder {
             sectionKey: "filename",
             expanded: sectionState.sectionExpanded("filename"),
             fieldRows: data.fieldValuePairs.map { InformationFieldRow(label: $0.0, value: $0.1) },
-            borderedTable: hasExifFields
+            borderedTable: hasExifFields && fileInfoBorderEnabled
         )
 
         let descriptionSection: InformationDescriptionSection

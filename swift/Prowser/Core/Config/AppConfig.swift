@@ -943,6 +943,7 @@ final class AppConfig {
             "jobs_pane_mini_option_bracket_mode": false,
             "file_tree_show_toolbar": true,
             "information_show_menu_bar": true,
+            "information_file_info_border": true,
             "information_section_expanded": defaultInformationSectionExpanded,
             "chat_show_toolbar": true,
             "jobs_show_toolbar": true,
@@ -1074,6 +1075,7 @@ final class AppConfig {
                 "general": true,
                 "thumbnails": true,
                 "image_viewing": true,
+                "experimental": true,
                 "image_generation": true,
             ] as [String: Bool],
             "directories_settings_groups_expanded": [

@@ -7,6 +7,7 @@ struct GeneralSettingsTab: View {
     @State private var generalExpanded = true
     @State private var thumbnailsExpanded = true
     @State private var imageViewingExpanded = true
+    @State private var experimentalExpanded = true
 
     var body: some View {
         SettingsCollapsibleTabLayout(
@@ -104,12 +105,6 @@ struct GeneralSettingsTab: View {
                             isOn: boolBinding("use_exif_date", default: true)
                         )
                         SettingsPreferenceToggleRow(
-                            title: "Allow Thumbnail Locking (⇧-⌘-L) - Experimental",
-                            subtitle: "Experimental. Locks thumbnail positions in order.",
-                            tooltip: "Allow marking thumbnails as locked to keep them in place while organizing images.",
-                            isOn: boolBinding("allow_thumbnail_locking")
-                        )
-                        SettingsPreferenceToggleRow(
                             title: "Allow Quick Mass Rename (⇧-⌘-M)",
                             subtitle: "Warning: This can rename large numbers of files without confirmation.",
                             tooltip: "Allow Quick rename. This can rename large numbers of files without confirmation.",
@@ -170,6 +165,21 @@ struct GeneralSettingsTab: View {
                         )
                     }
                 }
+
+                CollapsibleSettingsSection(title: "Experimental", stateKey: "experimental", isExpanded: $experimentalExpanded) {
+                    SettingsPreferencePanel {
+                        SettingsPreferenceToggleRow(
+                            title: "Allow Thumbnail Locking (⇧-⌘-L)",
+                            subtitle: "Locks thumbnail positions in order.",
+                            tooltip: "Allow marking thumbnails as locked to keep them in place while organizing images.",
+                            isOn: boolBinding("allow_thumbnail_locking")
+                        )
+                        SettingsPreferenceToggleRow(
+                            title: "Border in File Information pane",
+                            isOn: boolBinding("information_file_info_border", default: true)
+                        )
+                    }
+                }
             }
         }
         .onAppear {
@@ -178,6 +188,7 @@ struct GeneralSettingsTab: View {
             generalExpanded = groups["general"] ?? true
             thumbnailsExpanded = groups["thumbnails"] ?? true
             imageViewingExpanded = groups["image_viewing"] ?? true
+            experimentalExpanded = groups["experimental"] ?? true
         }
         .onChange(of: generalExpanded) { _, value in
             appState.config.setSettingsGroupExpanded(storageKey: "general_settings_groups_expanded", groupKey: "general", expanded: value)
@@ -188,6 +199,9 @@ struct GeneralSettingsTab: View {
         .onChange(of: imageViewingExpanded) { _, value in
             appState.config.setSettingsGroupExpanded(storageKey: "general_settings_groups_expanded", groupKey: "image_viewing", expanded: value)
         }
+        .onChange(of: experimentalExpanded) { _, value in
+            appState.config.setSettingsGroupExpanded(storageKey: "general_settings_groups_expanded", groupKey: "experimental", expanded: value)
+        }
     }
 
     private func setAllGroupsExpanded(_ expanded: Bool) {
@@ -195,6 +209,7 @@ struct GeneralSettingsTab: View {
             generalExpanded = expanded
             thumbnailsExpanded = expanded
             imageViewingExpanded = expanded
+            experimentalExpanded = expanded
         }
     }
 
