@@ -62,4 +62,45 @@ final class QueueJobStatusRefresherTests: XCTestCase {
             QueueJobStatusRefresher.shouldSkipStatusRebuild(jobID: jobID, fingerprint: fp2, statusView: view)
         )
     }
+
+    @MainActor
+    func testFingerprintChangesWhenSeriesRefinementToggles() {
+        let base: [String: Any] = ["prompt": "hello", "copies": 2]
+        let fpOff = QueueJobStatusRefresher.inputsFingerprint(
+            pluginID: "flux_schnell_mflux",
+            function: "create",
+            values: base,
+            copiesTotal: 2,
+            pluginUnavailable: false,
+            storedFullPrompt: "hello",
+            loraLabel: nil,
+            hasFluxAI: false
+        )
+        var withImage = base
+        withImage["series_refinement"] = true
+        let fpImage = QueueJobStatusRefresher.inputsFingerprint(
+            pluginID: "flux_schnell_mflux",
+            function: "create",
+            values: withImage,
+            copiesTotal: 2,
+            pluginUnavailable: false,
+            storedFullPrompt: "hello",
+            loraLabel: nil,
+            hasFluxAI: false
+        )
+        var withText = base
+        withText["series_prompt_refinement"] = true
+        let fpText = QueueJobStatusRefresher.inputsFingerprint(
+            pluginID: "flux_schnell_mflux",
+            function: "create",
+            values: withText,
+            copiesTotal: 2,
+            pluginUnavailable: false,
+            storedFullPrompt: "hello",
+            loraLabel: nil,
+            hasFluxAI: false
+        )
+        XCTAssertNotEqual(fpOff, fpImage)
+        XCTAssertNotEqual(fpOff, fpText)
+    }
 }

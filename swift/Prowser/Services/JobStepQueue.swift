@@ -171,7 +171,8 @@ enum JobStepQueue {
         let hasAI = hasFluxPromptAIJob(templateValues)
         var steps: [[String: Any]] = []
         for _ in 0..<n {
-            steps.append(copyStep(from: templateValues, needsAI: hasAI))
+            let needsAI = hasAI || templateValues["series_prompt_refinement"] as? Bool == true
+            steps.append(copyStep(from: templateValues, needsAI: needsAI))
         }
         return steps
     }
@@ -197,9 +198,9 @@ enum JobStepQueue {
         return appendPendingStep(doc: doc, step: step)
     }
 
-    private static func copyStep(from values: [String: Any], needsAI: Bool) -> [String: Any] {
+    static func copyStep(from values: [String: Any], needsAI: Bool, stepID: String? = nil) -> [String: Any] {
         var step: [String: Any] = [
-            "step_id": newStepID(),
+            "step_id": stepID ?? newStepID(),
             "values": jsonSafeDict(values),
             "needs_ai": needsAI,
         ]
@@ -397,8 +398,12 @@ enum JobStepQueue {
     ) -> [String: Any] {
         var resolved = step
         var values = stepValues(resolved)
+        let seriesImageRefine = resolved["series_refinement"] as? Bool == true
+            || values["series_refinement"] as? Bool == true
+        let seriesTextRefine = resolved["series_prompt_refinement"] as? Bool == true
+            || values["series_prompt_refinement"] as? Bool == true
 
-        if resolved["series_refinement"] as? Bool == true,
+        if seriesImageRefine,
            !priorOutputPath.isEmpty,
            FileManager.default.isReadableFile(atPath: priorOutputPath) {
             let merged = FluxPromptJobValues.applyRefinementSourceForNextCopy(
@@ -409,7 +414,7 @@ enum JobStepQueue {
             resolved["values"] = jsonSafeDict(values)
         }
 
-        if resolved["series_prompt_refinement"] as? Bool == true {
+        if seriesTextRefine {
             var merged = mergeStepIntoValues(resolved)
             var src = priorValues ?? merged
             if !priorPrompt.isEmpty {

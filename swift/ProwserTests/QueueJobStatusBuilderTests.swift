@@ -100,6 +100,27 @@ final class QueueJobStatusBuilderTests: XCTestCase {
     }
 
     @MainActor
+    func testTextRefinementSuffixAndAITitleOnCopiesLine() {
+        let result = QueueJobStatusBuilder.build(
+            pluginID: "flux_schnell_mflux",
+            function: "create",
+            values: [
+                "prompt": "series prompt",
+                "width": 512,
+                "height": 512,
+                "steps": 8,
+                "series_prompt_refinement": true,
+            ],
+            copiesTotal: 3,
+            withAI: true
+        )
+        let fp = result.statusView.fingerprint()
+        XCTAssertTrue(fp.contains("+AI"), fp)
+        XCTAssertTrue(fp.contains("Text Refinement"), fp)
+        XCTAssertTrue(fp.contains("3 images"), fp)
+    }
+
+    @MainActor
     func testActiveAIStageShowsStageRow() {
         let result = QueueJobStatusBuilder.build(
             pluginID: "flux_schnell_mflux",

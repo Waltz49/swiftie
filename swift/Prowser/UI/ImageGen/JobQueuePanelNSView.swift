@@ -35,8 +35,8 @@ final class JobQueuePanelNSView: NSView, NSDraggingSource {
     var onCardGeometryChanged: (() -> Void)?
     var onAddSeries: ((String, Int, Bool) -> Void)?
     var onSubtractSeries: ((String, Int, Bool) -> Void)?
-    var onToggleImageRefinement: ((String, Bool) -> Void)?
-    var onToggleTextRefinement: ((String, Bool) -> Void)?
+    var onToggleImageRefinement: ((String, Bool) -> Bool)?
+    var onToggleTextRefinement: ((String, Bool) -> Bool)?
     var onJobNumberClick: ((String) -> Void)?
     var actionBarStateProvider: ((String) -> JobQueueActionBarState)?
     var jobCardHoverTooltipResolver: ((QueueRowSnapshot, String?) -> String)?
@@ -253,12 +253,16 @@ final class JobQueuePanelNSView: NSView, NSDraggingSource {
             self.onSubtractSeries?(jobID, delta, option)
         }
         sharedActionBar.onToggleImageRefinement = { [weak self] enabled in
-            guard let id = self?.actionBarTargetJobID() else { return }
-            self?.onToggleImageRefinement?(id, enabled)
+            guard let self, let id = actionBarTargetJobID() else { return false }
+            let ok = onToggleImageRefinement?(id, enabled) ?? false
+            if !ok { refreshActionBarState() }
+            return ok
         }
         sharedActionBar.onToggleTextRefinement = { [weak self] enabled in
-            guard let id = self?.actionBarTargetJobID() else { return }
-            self?.onToggleTextRefinement?(id, enabled)
+            guard let self, let id = actionBarTargetJobID() else { return false }
+            let ok = onToggleTextRefinement?(id, enabled) ?? false
+            if !ok { refreshActionBarState() }
+            return ok
         }
     }
 

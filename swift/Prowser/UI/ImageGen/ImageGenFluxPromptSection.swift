@@ -36,6 +36,21 @@ struct ImageGenFluxPromptSection: View {
                             ImageGenPersistence.setPassImageToAI(enabled, config: appState.config)
                         }
 
+                    if FluxPromptJob.functionSupportsTextSeriesRefinement(function) {
+                        Toggle(
+                            "Job: Include Text Refinement (Chain refined prompt to next copy)",
+                            isOn: seriesPromptRefinementBinding
+                        )
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                        .disabled(seriesTextRefinementControlDisabled)
+                        .help(
+                            "When enabled with multiple copies, each copy runs AI prompt refinement first. "
+                                + "After the first copy, the refined prompt from the previous result is used as "
+                                + "input to the next refinement."
+                        )
+                    }
+
                     HStack(spacing: 16) {
                         Button(refineCoordinator.isRefining ? "Cancel" : "Gen Prompt ⌥↩") {
                             fluxContext.promptText = ImageGenPromptSentenceCase.normalized(
@@ -115,6 +130,20 @@ struct ImageGenFluxPromptSection: View {
             }
             onValuesChanged?()
         }
+    }
+
+    private var seriesTextRefinementControlDisabled: Bool {
+        JobStepQueue.normalizeCopies(values["copies"] ?? 1) <= 1
+    }
+
+    private var seriesPromptRefinementBinding: Binding<Bool> {
+        Binding(
+            get: { values["series_prompt_refinement"] as? Bool ?? false },
+            set: { newValue in
+                values["series_prompt_refinement"] = newValue
+                onValuesChanged?()
+            }
+        )
     }
 
     private var genPromptDisabled: Bool {

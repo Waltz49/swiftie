@@ -1335,7 +1335,11 @@ struct ImageGenUnifiedDialog: View {
         var submitValues = prepareSubmitValues(values)
         ImageGenPromptTextEncoding.repairPromptDictionaryFields(&submitValues)
         syncNormalizedPromptFieldsFromSubmit(into: &values, submitValues: submitValues)
-        fluxContext.lmStudioMounted = appState.workers.foregroundModelTasks.isAvailable
+        fluxContext.lmStudioMounted = BundleCapabilities.lmStudioUIEnabled
+            && (
+                appState.workers.foregroundModelTasks.isAvailable
+                    || LmStudioCaptionService.shared.isUIAvailable
+            )
         // ``fluxContext`` owns the Job AI toggle at submit; do not overwrite from stale ``values``.
         values["flux_prompt_job_with_generate"] = fluxContext.jobCheckbox
         fluxContext.promptText = submitValues["prompt"] as? String ?? ""

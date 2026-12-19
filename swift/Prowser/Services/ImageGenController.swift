@@ -97,6 +97,9 @@ final class ImageGenController {
     private var queueAdvanceSuppressed = false
     private var exitQueuePersisted = false
     private var queuePersistSuppressed = false
+    /// LM was reachable before pre-generation unload; keeps text-refinement toggle visible mid-batch.
+    private var lmStudioAvailableBeforePreGenUnload = false
+    private var lmStudioStartupProbeStarted = false
     private var startupQueueHold = false
     private var startupQueueReleaseToken = 0
     private var deferTryStartQueuedJobTask: Task<Void, Never>?
@@ -447,6 +450,11 @@ final class ImageGenController {
         }
         submitValues = try await snapshotSubmitValues(pluginID: pluginID, values: submitValues)
         ImageGenJobValuesSnapshot.applyJobQueueOnlyKeys(values: &submitValues, from: dialogJobQueueFlags)
+        applySeriesTextRefinementToSubmitValues(
+            function: function,
+            copies: normalizedCopies,
+            values: &submitValues
+        )
         var steps = try await registry.materializeSteps(pluginID: pluginID, values: submitValues, copies: normalizedCopies)
         let prompt = FluxPromptJob.effectiveJobPromptForTooltip(submitValues)
         steps = JobStepQueue.ensureStepsHavePrompt(steps, prompt: prompt, jobValues: submitValues)
@@ -783,7 +791,7 @@ final class ImageGenController {
             values: job.values,
             copiesTotal: copiesForStatus,
             payload: payload.isEmpty ? nil : payload,
-            withAI: hasFluxAI,
+            withAI: hasFluxAI || job.values["series_prompt_refinement"] as? Bool == true,
             loraLabel: loraLabel
         )
         let postFingerprint = QueueJobStatusRefresher.inputsFingerprint(
@@ -922,6 +930,7 @@ final class ImageGenController {
         ImageGenJobValuesSnapshot.preserveJobQueueOnlyKeys(values: &submitValues, source: priorValues)
         ImageGenJobValuesSnapshot.applyJobQueueOnlyKeys(values: &submitValues, from: dialogJobQueueFlags)
         ImageGenJobValuesSnapshot.normalizeReplacedJobValues(&submitValues)
+        applySeriesTextRefinementToSubmitValues(function: function, copies: copies, values: &submitValues)
         var steps = try await registry.materializeSteps(pluginID: pluginID, values: submitValues, copies: copies)
         JobStepQueue.stampSeriesCopiesOnSteps(&steps, copies: copies)
         queue.jobs[index].pluginID = pluginID
@@ -1039,6 +1048,7 @@ final class ImageGenController {
         ImageGenJobValuesSnapshot.preserveJobQueueOnlyKeys(values: &submitValues, source: pendingValues)
         ImageGenJobValuesSnapshot.applyJobQueueOnlyKeys(values: &submitValues, from: dialogJobQueueFlags)
         ImageGenJobValuesSnapshot.normalizeReplacedJobValues(&submitValues)
+        applySeriesTextRefinementToSubmitValues(function: function, copies: copies, values: &submitValues)
         copiesTotal = copies
         if JobStepQueue.isSeriesContinuousCopies(copiesTotal) {
             copyBatchActive = true
@@ -1060,6 +1070,10 @@ final class ImageGenController {
                 var displayCopy = display
                 displayCopy["full_prompt"] = FluxPromptJob.effectiveJobPromptForTooltip(submitValues)
                 doc["display"] = displayCopy
+            }
+            if JobStepQueue.pendingDocIsContinuous(doc, runningStep: stepRunning),
+               let templateStep = pendingSteps.first {
+                doc[JobStepQueue.continuousTemplateKey] = templateStep
             }
             stepPendingDoc = doc
         }
@@ -1346,68 +1360,273 @@ final class ImageGenController {
         setActiveSeriesRemainingAfter(after: max(0, maxAfter))
     }
 
-    func setActiveSeriesRefinement(image: Bool, text: Bool) {
-        pendingValues["series_refinement"] = image
-        if text {
-            if !FluxPromptJob.ensureFluxPromptAIJobForSeries(
-                function: activeFunction,
-                values: &pendingValues,
+    @discardableResult
+    private func applySeriesTextRefinementToSubmitValues(
+        function: String,
+        copies: Int,
+        values: inout [String: Any]
+    ) -> Bool {
+        let normalized = JobStepQueue.normalizeCopies(copies)
+        if normalized <= 1 {
+            values["series_prompt_refinement"] = false
+            FluxPromptJob.clearSeriesChainFluxPromptAIJob(&values)
+            return true
+        }
+        if values["series_prompt_refinement"] as? Bool == true {
+            guard FluxPromptJob.ensureFluxPromptAIJobForSeries(
+                function: function,
+                values: &values,
                 config: config
-            ) {
-                return
+            ) else {
+                values["series_prompt_refinement"] = false
+                FluxPromptJob.clearSeriesChainFluxPromptAIJob(&values)
+                return false
             }
-            pendingValues["series_prompt_refinement"] = true
+        } else {
+            values["series_prompt_refinement"] = false
+            FluxPromptJob.clearSeriesChainFluxPromptAIJob(&values)
+        }
+        return true
+    }
+
+    private func rewriteStepsForSeriesRefinement(
+        steps: [[String: Any]],
+        function: String,
+        image: Bool,
+        text: Bool
+    ) -> [[String: Any]]? {
+        var result: [[String: Any]] = []
+        for step in steps {
+            var merged = JobStepQueue.mergeStepIntoValues(step)
+            merged["series_refinement"] = image
+            merged["series_prompt_refinement"] = text
+            if text {
+                guard FluxPromptJob.ensureFluxPromptAIJobForSeries(
+                    function: function,
+                    values: &merged,
+                    config: config
+                ) else {
+                    return nil
+                }
+            } else {
+                FluxPromptJob.clearSeriesChainFluxPromptAIJob(&merged)
+            }
+            let needsAI = JobStepQueue.hasFluxPromptAIJob(merged)
+                || merged["series_prompt_refinement"] as? Bool == true
+            let stepID = step["step_id"] as? String
+            result.append(JobStepQueue.copyStep(from: merged, needsAI: needsAI, stepID: stepID))
+        }
+        return result
+    }
+
+    private func seriesRefinementTemplateStep(
+        from values: [String: Any],
+        function: String,
+        image: Bool,
+        text: Bool
+    ) -> [String: Any]? {
+        var merged = values
+        merged["series_refinement"] = image
+        merged["series_prompt_refinement"] = text
+        if text {
+            guard FluxPromptJob.ensureFluxPromptAIJobForSeries(
+                function: function,
+                values: &merged,
+                config: config
+            ) else {
+                return nil
+            }
+        } else {
+            FluxPromptJob.clearSeriesChainFluxPromptAIJob(&merged)
+        }
+        let needsAI = JobStepQueue.hasFluxPromptAIJob(merged)
+            || merged["series_prompt_refinement"] as? Bool == true
+        return JobStepQueue.copyStep(from: merged, needsAI: needsAI, stepID: nil)
+    }
+
+    /// Rewrites pending steps and/or the continuous template without mutating the caller's doc on failure.
+    private func applySeriesRefinementToPendingDoc(
+        doc: inout [String: Any],
+        jobValues: [String: Any],
+        function: String,
+        image: Bool,
+        text: Bool
+    ) -> Bool {
+        if let rawSteps = doc["steps"] as? [[String: Any]], !rawSteps.isEmpty {
+            guard let rewritten = rewriteStepsForSeriesRefinement(
+                steps: rawSteps,
+                function: function,
+                image: image,
+                text: text
+            ) else {
+                return false
+            }
+            doc["steps"] = rewritten
+            if doc[JobStepQueue.continuousTemplateKey] as? [String: Any] != nil,
+               let first = rewritten.first {
+                doc[JobStepQueue.continuousTemplateKey] = first
+            }
+            return true
+        }
+        if doc[JobStepQueue.continuousTemplateKey] as? [String: Any] != nil {
+            guard let template = seriesRefinementTemplateStep(
+                from: jobValues,
+                function: function,
+                image: image,
+                text: text
+            ) else {
+                return false
+            }
+            doc[JobStepQueue.continuousTemplateKey] = template
+        }
+        return true
+    }
+
+    @discardableResult
+    func setActiveSeriesRefinement(image: Bool, text: Bool) -> Bool {
+        guard activeJobID != nil else { return false }
+        guard activeSeriesRemainingAfter() > 0 || activeBatchContinuousMode() else { return false }
+
+        var updatedPending = pendingValues
+        updatedPending["series_refinement"] = image
+        if text {
+            guard FluxPromptJob.ensureFluxPromptAIJobForSeries(
+                function: activeFunction,
+                values: &updatedPending,
+                config: config
+            ) else {
+                bumpQueueRevision()
+                return false
+            }
+            updatedPending["series_prompt_refinement"] = true
             if copiesDone > 0 {
-                let source = copyCycleValues.isEmpty ? pendingValues : copyCycleValues
+                let source = copyCycleValues.isEmpty ? updatedPending : copyCycleExifValues
                 FluxPromptJobValues.syncFluxPromptAIUserPromptForNextCopy(
-                    values: &pendingValues,
+                    values: &updatedPending,
                     sourceValues: source
                 )
             }
         } else {
-            pendingValues["series_prompt_refinement"] = false
-            FluxPromptJob.clearSeriesChainFluxPromptAIJob(&pendingValues)
+            updatedPending["series_prompt_refinement"] = false
+            FluxPromptJob.clearSeriesChainFluxPromptAIJob(&updatedPending)
         }
-        if var step = stepRunning {
-            var values = JobStepQueue.stepValues(step)
-            values["series_refinement"] = image
-            values["series_prompt_refinement"] = text
+
+        if var doc = stepPendingDoc {
+            guard applySeriesRefinementToPendingDoc(
+                doc: &doc,
+                jobValues: updatedPending,
+                function: activeFunction,
+                image: image,
+                text: text
+            ) else {
+                bumpQueueRevision()
+                return false
+            }
+            stepPendingDoc = doc
+        }
+        pendingValues = updatedPending
+
+        if let step = stepRunning {
+            var merged = JobStepQueue.mergeStepIntoValues(step)
+            merged["series_refinement"] = image
+            merged["series_prompt_refinement"] = text
             if text {
                 _ = FluxPromptJob.ensureFluxPromptAIJobForSeries(
                     function: activeFunction,
-                    values: &values,
+                    values: &merged,
                     config: config
                 )
             } else {
-                FluxPromptJob.clearSeriesChainFluxPromptAIJob(&values)
+                FluxPromptJob.clearSeriesChainFluxPromptAIJob(&merged)
             }
-            step["values"] = values
-            stepRunning = step
+            let needsAI = JobStepQueue.stepNeedsAI(step)
+            let stepID = step["step_id"] as? String
+            stepRunning = JobStepQueue.copyStep(from: merged, needsAI: needsAI, stepID: stepID)
         }
+
+        if let jobID = activeJobID,
+           let index = queue.jobs.firstIndex(where: { $0.jobID == jobID }) {
+            queue.jobs[index].values = pendingValues
+            if let steps = stepPendingDoc?["steps"] as? [[String: Any]], !steps.isEmpty {
+                queue.jobs[index].steps = steps
+            }
+        }
+
         persistStepState()
-        Task { await refreshActiveJobStatusView() }
+        persistQueue()
+        if jobAIStageActive {
+            refreshJobAIStageStatusView(forceStripStructurePublish: true)
+        } else {
+            refreshActiveJobStatusViewSynchronously()
+        }
         bumpQueueRevision()
+        Task { await refreshActiveJobStatusView() }
+        return true
     }
 
-    func setSeriesRefinement(for jobID: String, image: Bool? = nil, text: Bool? = nil) {
+    @discardableResult
+    func setSeriesRefinement(for jobID: String, image: Bool? = nil, text: Bool? = nil) -> Bool {
         if jobID == activeJobID {
             let img = image ?? (pendingValues["series_refinement"] as? Bool ?? false)
             let txt = text ?? (pendingValues["series_prompt_refinement"] as? Bool ?? false)
-            setActiveSeriesRefinement(image: img, text: txt)
-            return
+            return setActiveSeriesRefinement(image: img, text: txt)
         }
-        guard let index = queue.jobs.firstIndex(where: { $0.jobID == jobID }) else { return }
+        guard let index = queue.jobs.firstIndex(where: { $0.jobID == jobID }) else { return false }
+        var job = queue.jobs[index]
+        let copies = job.copiesTotal
+        guard seriesRemainingAfter(for: jobID) > 0
+            || JobStepQueue.isSeriesContinuousCopies(copies) else {
+            return false
+        }
+
+        let imageFlag = image ?? (job.values["series_refinement"] as? Bool ?? false)
+        let textFlag = text ?? (job.values["series_prompt_refinement"] as? Bool ?? false)
+        var values = job.values
         if let image {
-            queue.jobs[index].values["series_refinement"] = image
+            values["series_refinement"] = image
         }
         if let text {
-            queue.jobs[index].values["series_prompt_refinement"] = text
+            values["series_prompt_refinement"] = text
+            if text {
+                guard FluxPromptJob.ensureFluxPromptAIJobForSeries(
+                    function: job.function,
+                    values: &values,
+                    config: config
+                ) else {
+                    bumpQueueRevision()
+                    return false
+                }
+            } else {
+                values["series_prompt_refinement"] = false
+                FluxPromptJob.clearSeriesChainFluxPromptAIJob(&values)
+            }
         }
+
+        if !job.steps.isEmpty {
+            guard let rewritten = rewriteStepsForSeriesRefinement(
+                steps: job.steps,
+                function: job.function,
+                image: imageFlag,
+                text: textFlag
+            ) else {
+                bumpQueueRevision()
+                return false
+            }
+            job.steps = rewritten
+        }
+        job.values = values
+
+        queue.jobs[index] = job
+        persistQueue()
+        bumpQueueRevision()
+        let capturedID = jobID
         Task {
-            await refreshQueuedJobStatus(at: index)
+            guard let writeIndex = queue.jobs.firstIndex(where: { $0.jobID == capturedID }) else { return }
+            await refreshQueuedJobStatus(at: writeIndex)
             persistQueue()
             bumpQueueRevision()
         }
+        return true
     }
 
     func actionBarState(for jobID: String) -> JobQueueActionBarState {
@@ -1419,8 +1638,9 @@ final class ImageGenController {
         state.hasRow = true
         state.canAddSeries = canAddSeriesCycle(for: jobID)
         state.canSubtractSeries = canSubtractSeriesCycle(for: jobID)
-        state.imageRefinementVisible = remaining > 0 && row.copiesTotal > 1 && jobSupportsImageSeriesRefinement(jobID: jobID)
-        state.textRefinementVisible = remaining > 0 && row.copiesTotal > 1 && jobSupportsTextSeriesRefinement(jobID: jobID)
+        let hasRemaining = remaining > 0 || (jobID == activeJobID && activeBatchContinuousMode())
+        state.imageRefinementVisible = hasRemaining && row.copiesTotal > 1 && jobSupportsImageSeriesRefinement(jobID: jobID)
+        state.textRefinementVisible = hasRemaining && row.copiesTotal > 1 && jobSupportsTextSeriesRefinement(jobID: jobID)
         state.imageRefinementChecked = seriesRefinementEnabled(for: jobID)
         state.textRefinementChecked = seriesPromptRefinementEnabled(for: jobID)
         return state
@@ -1506,7 +1726,8 @@ final class ImageGenController {
     }
 
     private func jobSupportsTextSeriesRefinement(jobID: String) -> Bool {
-        guard jobSupportsImageSeriesRefinement(jobID: jobID) else { return false }
+        if seriesPromptRefinementEnabled(for: jobID) { return true }
+        guard BundleCapabilities.lmStudioUIEnabled else { return false }
         let function: String
         if jobID == activeJobID {
             function = activeFunction
@@ -1515,8 +1736,37 @@ final class ImageGenController {
         } else {
             return false
         }
-        guard function == "create" || function == "edit" || function == "expand" else { return false }
-        return foregroundTasks.isAvailable
+        guard FluxPromptJob.functionSupportsTextSeriesRefinement(function) else { return false }
+        return LmStudioCaptionService.shared.isUIAvailable
+            || fluxPromptTasks.isAvailable
+            || foregroundTasks.isAvailable
+            || lmStudioAvailableBeforePreGenUnload
+    }
+
+    private func scheduleLmStudioAvailabilityProbeIfNeeded() {
+        guard BundleCapabilities.lmStudioUIEnabled else { return }
+        guard !lmStudioStartupProbeStarted else { return }
+        lmStudioStartupProbeStarted = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let before = self.lmStudioCaptionReachableForTextRefinement()
+            let ok = await LmStudioCaptionService.shared.probeServicesIfNeeded(config: self.config)
+            self.fluxPromptTasks.markAvailable(ok)
+            self.foregroundTasks.markAvailable(ok)
+            if !ok {
+                self.lmStudioAvailableBeforePreGenUnload = false
+            }
+            if before != self.lmStudioCaptionReachableForTextRefinement() {
+                self.bumpQueueRevision()
+            }
+        }
+    }
+
+    private func lmStudioCaptionReachableForTextRefinement() -> Bool {
+        LmStudioCaptionService.shared.isUIAvailable
+            || fluxPromptTasks.isAvailable
+            || foregroundTasks.isAvailable
+            || lmStudioAvailableBeforePreGenUnload
     }
 
     func jobsHeaderStatusText() -> String {
@@ -1975,7 +2225,12 @@ final class ImageGenController {
     private func ensureFluxPromptTasksReadyForJobAI() async -> Bool {
         if fluxPromptTasks.isAvailable { return true }
         await fluxPromptTasks.probe(config: config)
-        return fluxPromptTasks.isAvailable
+        let ready = fluxPromptTasks.isAvailable
+        if ready {
+            foregroundTasks.markAvailable(true)
+            lmStudioAvailableBeforePreGenUnload = false
+        }
+        return ready
     }
 
     private func unloadImageModelsDuringAIRefinementEnabled() -> Bool {
@@ -2283,8 +2538,12 @@ final class ImageGenController {
                     skipUnload: lmBusy
                 )
                 if !lmBusy {
+                    let wasReachable = lmStudioCaptionReachableForTextRefinement()
                     fluxPromptTasks.markAvailable(false)
                     foregroundTasks.markAvailable(false)
+                    if wasReachable {
+                        lmStudioAvailableBeforePreGenUnload = true
+                    }
                 }
             }
             _ = try modelTasks.startGenerate(payload: payload)
@@ -2399,6 +2658,8 @@ final class ImageGenController {
                 completedCopyValues: copyCycleExifValues,
                 outputPath: activeOutputPath ?? ""
             )
+            syncChainStateToPendingDoc()
+            persistStepState()
         }
         if holdJobQueue {
             if seriesContinues() {
@@ -2845,17 +3106,15 @@ final class ImageGenController {
             ), !materialized.isEmpty {
                 steps = materialized
             } else if let templateStep = stepPendingDoc?[JobStepQueue.continuousTemplateKey] as? [String: Any] {
-                steps = [[
-                    "step_id": JobStepQueue.newStepID(),
-                    "values": JobStepQueue.mergeStepIntoValues(templateStep),
-                    "needs_ai": false,
-                ]]
+                let merged = JobStepQueue.mergeStepIntoValues(templateStep)
+                let needsAI = JobStepQueue.stepNeedsAI(templateStep)
+                    || JobStepQueue.hasFluxPromptAIJob(merged)
+                    || merged["series_prompt_refinement"] as? Bool == true
+                steps = [JobStepQueue.copyStep(from: merged, needsAI: needsAI)]
             } else {
-                steps = [[
-                    "step_id": JobStepQueue.newStepID(),
-                    "values": template,
-                    "needs_ai": false,
-                ] as [String: Any]]
+                let needsAI = JobStepQueue.hasFluxPromptAIJob(template)
+                    || template["series_prompt_refinement"] as? Bool == true
+                steps = [JobStepQueue.copyStep(from: template, needsAI: needsAI)]
             }
         }
         guard !steps.isEmpty else { return nil }
@@ -3257,9 +3516,11 @@ final class ImageGenController {
     /// Port of ``ImageGenController._sync_pending_values_from_running_step``.
     private func syncPendingValuesFromRunningStep() {
         guard var step = stepRunning else { return }
-        var values = JobStepQueue.stepValues(step)
+        var values = JobStepQueue.mergeStepIntoValues(step)
         values["copies"] = copiesTotal
-        step["values"] = values
+        var inner = JobStepQueue.stepValues(step)
+        inner["copies"] = copiesTotal
+        step["values"] = inner
         stepRunning = step
         pendingValues = values
     }
@@ -4215,7 +4476,7 @@ final class ImageGenController {
             values: job.values,
             copiesTotal: copiesForStatus,
             payload: payload.isEmpty ? nil : payload,
-            withAI: hasFluxAI,
+            withAI: hasFluxAI || job.values["series_prompt_refinement"] as? Bool == true,
             loraLabel: loraLabel
         )
         job.statusView = built.statusView
@@ -4987,11 +5248,12 @@ final class ImageGenController {
 
     private func syncChainStateToPendingDoc() {
         guard stepPendingDoc != nil else { return }
+        let prior = lastCompletedValues.isEmpty ? nil : lastCompletedValues
         stepPendingDoc = JobStepQueue.syncChainStateToPendingDoc(
             stepPendingDoc,
-            outputPath: activeOutputPath ?? "",
-            prompt: effectiveDisplayFullPrompt(),
-            priorValues: pendingValues
+            outputPath: lastCompletedOutputPath,
+            prompt: lastCompletedPrompt,
+            priorValues: prior
         )
     }
 
@@ -5020,12 +5282,17 @@ final class ImageGenController {
     }
 
     private func completeRunningStepAfterCopy(outputPath: String = "") {
-        if let step = stepRunning {
+        let trimmedPath = outputPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let completedSuccessfulCopy = !trimmedPath.isEmpty && !copyCycleValues.isEmpty
+        if completedSuccessfulCopy {
+            lastCompletedValues = copyCycleExifValues
+            lastCompletedPrompt = (copyCycleExifValues["prompt"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if let step = stepRunning {
             let completed = JobStepQueue.mergeStepIntoValues(step)
             lastCompletedValues = completed
             lastCompletedPrompt = (completed["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let trimmedPath = outputPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPath.isEmpty, FileManager.default.isReadableFile(atPath: trimmedPath) {
             lastCompletedOutputPath = trimmedPath
         }
@@ -5142,6 +5409,7 @@ final class ImageGenController {
         }
         noteQueueStructureChanged()
         bumpQueueRevision()
+        scheduleLmStudioAvailabilityProbeIfNeeded()
     }
 
     @discardableResult
@@ -5211,6 +5479,10 @@ final class ImageGenController {
             copyBatchActive = copiesTotal > 1 || copiesDone > 0
         }
         copyBatchCancelled = false
+        let chain = JobStepQueue.restoreChainStateFromPendingDoc(stepPendingDoc)
+        lastCompletedOutputPath = chain.outputPath
+        lastCompletedPrompt = chain.prompt
+        lastCompletedValues = chain.values
         return true
     }
 

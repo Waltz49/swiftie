@@ -20,8 +20,8 @@ final class JobQueueActionBarNSView: NSView {
     var onCancel: ((Bool) -> Void)?
     var onAddSeries: ((Int, Bool) -> Void)?
     var onSubtractSeries: ((Int, Bool) -> Void)?
-    var onToggleImageRefinement: ((Bool) -> Void)?
-    var onToggleTextRefinement: ((Bool) -> Void)?
+    var onToggleImageRefinement: ((Bool) -> Bool)?
+    var onToggleTextRefinement: ((Bool) -> Bool)?
 
     private let stack = NSStackView()
     private var imageRefineButton: NSAssetIconButton?
@@ -197,10 +197,16 @@ final class JobQueueActionBarNSView: NSView {
     }
     @objc private func imgAction() {
         let enabled = !(imageRefineButton?.showsActiveIcon ?? false)
-        onToggleImageRefinement?(enabled)
+        imageRefineButton?.showsActiveIcon = enabled
+        if onToggleImageRefinement?(enabled) != true {
+            imageRefineButton?.showsActiveIcon = !enabled
+        }
     }
     @objc private func txtAction() {
         let enabled = !(textRefineButton?.showsActiveIcon ?? false)
-        onToggleTextRefinement?(enabled)
+        textRefineButton?.showsActiveIcon = enabled
+        if onToggleTextRefinement?(enabled) != true {
+            textRefineButton?.showsActiveIcon = !enabled
+        }
     }
 }

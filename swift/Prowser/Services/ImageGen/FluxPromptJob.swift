@@ -5,6 +5,16 @@ import Observation
 /// Port of `imagegen_plugins/flux_prompt_job.py`.
 @MainActor
 enum FluxPromptJob {
+    /// Text series refinement (job-card / dialog toggle) applies to create, edit, and expand only.
+    static func functionSupportsTextSeriesRefinement(_ function: String) -> Bool {
+        switch function {
+        case "create", "edit", "expand":
+            return true
+        default:
+            return false
+        }
+    }
+
     static func normalizedExistingImagePaths(_ raw: [String]) -> [String] {
         var paths: [String] = []
         for item in raw {

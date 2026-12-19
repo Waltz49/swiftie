@@ -25,7 +25,7 @@ enum QueueJobStatusRefresher {
     private static let valuesFingerprintKeys: [String] = [
         "prompt", "negative_prompt", "hf_model_id", "model", "lora", "lora_scale",
         "width", "height", "steps", "guidance", "seed", "random_seed", "copies",
-        "series_prompt_refinement", "image_ref", "mask_ref", "source_image", "fill_image",
+        "series_refinement", "series_prompt_refinement", "image_ref", "mask_ref", "source_image", "fill_image",
         JobStepQueue.fluxPromptAIJobKey,
     ]
 
