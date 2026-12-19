@@ -1,0 +1,42 @@
+# Python / tooling
+.DS_Store
+.cache/
+.pytest_cache/
+.vscode/
+__pycache__/
+*.pyc
+venv/
+venv_image_browser/
+venv_model_export/
+
+# Local media (app assets are whitelisted below)
+*.backup
+*.bak
+*.heic
+*.heif
+*.jpeg
+*.jpg
+*.pdf
+*.png
+!assets/*.png
+!background.png
+!swift/Prowser/Resources/Assets/*.png
+!swift/Scripts/DmgAssets/
+!swift/Scripts/DmgAssets/background.png
+!swift/Scripts/DmgAssets/source_folder.heic
+*.pxd
+*.webp
+!assets/*.webp
+!swift/Prowser/Resources/Assets/*.webp
+
+# Scratch / local-only
+profile.stats
+*.fix
+*.cmdhfix
+
+# Editor
+.cursor/
+venv_model_export/bin/activate
+TBD.txt
+swift/Scripts/lora_registry_backup.sh
+prowser.php
