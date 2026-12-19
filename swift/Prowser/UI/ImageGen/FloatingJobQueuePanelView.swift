@@ -38,9 +38,7 @@ struct FloatingJobQueuePanelView: View {
                                     TitlebarIcons.hideIcon(mode: "minus", colors: colors, hover: hover)
                                 },
                                 action: {
-                                    // Python `_close_to_pane_mode`: header close returns jobs to the sidebar pane
-                                    // (⌘J / window close only hide the panel).
-                                    appState.showJobsPane()
+                                    appState.hideJobsPanel()
                                 }
                             )
                         }
